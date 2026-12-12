@@ -3,7 +3,11 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useProxyStatus } from "@/hooks/useProxyStatus";
-import { proxyKeys } from "@/lib/query/proxy";
+import {
+  proxyKeys,
+  useProxyRunningQuery,
+  useProxyStatusQuery,
+} from "@/lib/query/proxy";
 import { createTestQueryClient } from "../utils/testQueryClient";
 
 const toastSuccessMock = vi.fn();
@@ -105,6 +109,44 @@ describe("useProxyStatus", () => {
     expect(proxyKeys.takeoverStatus).toEqual(["proxyTakeoverStatus"]);
     expect(proxyKeys.globalConfig).toEqual(["globalProxyConfig"]);
     expect(proxyKeys.appConfig("claude")).toEqual(["appProxyConfig", "claude"]);
+  });
+
+  it("updates detailed stats without rerendering running-only observers", async () => {
+    const { wrapper, queryClient } = createWrapper();
+    const rendered = vi.fn();
+    const running = renderHook(
+      () => {
+        const { data } = useProxyRunningQuery();
+        rendered(data);
+        return data;
+      },
+      { wrapper },
+    );
+    const details = renderHook(() => useProxyStatusQuery().data, { wrapper });
+    await waitFor(() => {
+      expect(running.result.current).toBe(false);
+      expect(details.result.current?.running).toBe(false);
+    });
+    const initial = details.result.current!;
+    act(() => {
+      queryClient.setQueryData(proxyKeys.status, { ...initial, running: true });
+    });
+    await waitFor(() => expect(running.result.current).toBe(true));
+    rendered.mockClear();
+    act(() => {
+      queryClient.setQueryData(proxyKeys.status, {
+        ...initial,
+        running: true,
+        uptime_seconds: 2,
+        active_connections: 4,
+      });
+    });
+    await waitFor(() => expect(details.result.current?.uptime_seconds).toBe(2));
+    expect(rendered).not.toHaveBeenCalled();
+    act(() => {
+      queryClient.setQueryData(proxyKeys.status, initial);
+    });
+    await waitFor(() => expect(running.result.current).toBe(false));
   });
 
   it("shows interpolated address and port after proxy server starts", async () => {

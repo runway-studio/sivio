@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  networkApi,
-  type NetworkSnapshot,
-} from "@/components/network/NetworkWorkspace";
+import { networkApi } from "@/components/network/networkApi";
+import type { NetworkSnapshot } from "@/components/network/networkTypes";
 import { useNetworkText } from "@/components/network/networkText";
 import { usePendingMutation, useUnsavedValue } from "@/lib/unsavedChanges";
 import { Button } from "@/components/ui/button";

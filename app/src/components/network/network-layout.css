@@ -7,7 +7,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 @container network-home (min-width: 640px) {
   .network-home-grid {
@@ -15,13 +15,24 @@
   }
 }
 .network-home-card {
-  border: 1px solid hsl(var(--border));
-  border-radius: 14px;
+  border: 1px solid var(--shell-border);
+  border-radius: 16px;
+  box-shadow: var(--panel-shadow);
   background: var(--bg-app);
   overflow: hidden;
 }
 .network-home-card > div:first-child {
-  background: var(--bg-sidebar);
+  border-color: var(--shell-border);
+}
+.network-home-card > div:first-child button {
+  color: var(--action-text);
+  font-size: 12px;
+}
+.network-home-card > div:first-child button svg {
+  margin-left: 0;
+}
+.network-home-card > div + div > select {
+  background: var(--bg-card);
 }
 .network-nodes {
   --node-fast: #18704b;

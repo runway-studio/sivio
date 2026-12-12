@@ -1,0 +1,190 @@
+.sivio-window-bar .sivio-command-trigger {
+  background: var(--shell-glass);
+  box-shadow: var(--control-shadow);
+  border-color: var(--shell-border);
+}
+
+.sivio-command-trigger kbd {
+  font: inherit;
+  letter-spacing: 0.015em;
+}
+
+.sivio-command-trigger:is(:hover, [aria-expanded="true"]) {
+  background: var(--action-soft);
+  color: var(--action-text);
+}
+
+.sivio-command-overlay[data-state] {
+  background: color-mix(in srgb, var(--overlay) 70%, transparent);
+}
+
+.sivio-command-palette[role="dialog"] {
+  height: min(550px, 84vh);
+  border-radius: 22px;
+  border-color: var(--border-strong);
+  background: var(--bg-app);
+  background: color-mix(in srgb, var(--bg-app) 92%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  backdrop-filter: blur(24px) saturate(1.3);
+  box-shadow:
+    var(--shadow-lg),
+    inset 0 1px 0 rgb(255 255 255 / 12%);
+}
+
+.sivio-command-palette[data-state="closed"] {
+  animation: none;
+}
+
+.sivio-command-palette [cmdk-input-wrapper] {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sivio-command-palette [cmdk-input-wrapper] > svg {
+  width: 22px;
+  height: 22px;
+  margin-right: 12px;
+  opacity: 1;
+  color: var(--action-text);
+}
+
+.sivio-command-palette [cmdk-input] {
+  height: 62px;
+  min-width: 0;
+  font-size: 1.125rem;
+  caret-color: var(--action-text);
+}
+
+.sivio-command-palette kbd {
+  display: inline-grid;
+  place-items: center;
+  height: 20px;
+  min-width: 20px;
+  border: 1px solid hsl(var(--border));
+  background: var(--bg-app);
+  border-radius: 5px;
+  font: inherit;
+}
+.sivio-command-palette kbd svg {
+  width: 12px;
+  height: 12px;
+}
+.sivio-command-esc {
+  font-size: 12px;
+  color: var(--text-2);
+  padding-block: 4px;
+}
+.sivio-command-esc kbd {
+  padding-inline: 6px;
+}
+.sivio-command-esc:hover kbd {
+  color: var(--text-1);
+  border-color: var(--border-strong);
+}
+
+.sivio-command-scopes {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 0 16px 12px;
+  border-bottom: 1px solid hsl(var(--border));
+  overflow-x: auto;
+}
+
+.sivio-command-scopes button {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.sivio-command-scopes button:hover {
+  background: var(--bg-subtle);
+}
+.sivio-command-scopes button[aria-pressed="true"] {
+  background: var(--action-soft);
+  color: var(--action-text);
+  font-weight: 600;
+}
+
+.sivio-command-palette button:focus-visible {
+  outline: 2px solid var(--action-bg);
+  outline-offset: -2px;
+}
+
+.sivio-command-palette [cmdk-item] {
+  min-height: 40px;
+  border-radius: 11px;
+  cursor: pointer;
+  gap: 10px;
+  padding-inline: 10px;
+  font-size: 13px;
+}
+.sivio-command-palette [cmdk-item][data-selected="true"] {
+  background: var(--action-soft);
+  color: var(--text-1);
+}
+.sivio-command-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--bg-card);
+  color: var(--text-2);
+}
+.sivio-command-return {
+  visibility: hidden;
+}
+.sivio-command-palette [data-selected="true"] .sivio-command-return {
+  visibility: visible;
+  color: var(--action-text);
+}
+.sivio-command-palette [data-selected="true"] .sivio-command-glyph {
+  color: var(--action-text);
+  background: var(--bg-app);
+}
+.sivio-command-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: min(290px, 41vh);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.sivio-command-footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 16px;
+  min-height: 42px;
+  padding-inline: 18px;
+  border-top: 1px solid hsl(var(--border));
+  color: var(--text-2);
+  font-size: 12px;
+}
+.sivio-command-footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sivio-command-palette[data-state],
+  .sivio-command-overlay[data-state] {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .sivio-command-palette[role="dialog"] {
+    background: var(--bg-app);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

@@ -454,3 +454,64 @@ it("confirms client changes without losing a draft on cancellation", async () =>
   fireEvent.click(screen.getByRole("button", { name: "放弃并切换" }));
   await waitFor(() => expect(changed).toHaveBeenCalledWith("codex"));
 });
+
+it("reverts a draft to the refreshed saved selection without writing or losing the new revision", async () => {
+  const { hasUnsavedChanges } = await import("@/lib/unsavedChanges");
+  mount(<ModelPickerContent initialApp="codex" page setBusy={vi.fn()} />);
+  await screen.findByRole("option", { name: "Alpha" });
+  expect(screen.queryByText("撤销更改")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("模型", { exact: true }), {
+    target: { value: "alpha-only" },
+  });
+  vi.mocked(modelHubApi.catalog).mockResolvedValue({
+    ...catalog,
+    revision: "rev-2",
+    providerId: "b",
+    model: "beta-only",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "modelHub.refresh" }));
+  await screen.findByText("Beta · beta-only");
+  expect(screen.getByLabelText("模型", { exact: true })).toHaveValue(
+    "alpha-only",
+  );
+  expect(hasUnsavedChanges()).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "撤销更改" }));
+  expect(screen.getByLabelText("模型", { exact: true })).toHaveValue(
+    "beta-only",
+  );
+  expect(screen.getByLabelText("modelHub.provider")).toHaveValue("b");
+  expect(hasUnsavedChanges()).toBe(false);
+  expect(modelHubApi.select).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("模型", { exact: true }), {
+    target: { value: "same-model" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "modelHub.apply" }));
+  await waitFor(() =>
+    expect(modelHubApi.select).toHaveBeenCalledWith(
+      "codex",
+      "b",
+      "same-model",
+      "rev-2",
+    ),
+  );
+});
+
+it("mounts catalog rows only while browsing and retains the draft on collapse", async () => {
+  mount(<ModelPickerContent initialApp="claude" page setBusy={vi.fn()} />);
+  await screen.findByRole("option", { name: "Alpha" });
+  expect(
+    screen.queryByRole("button", { name: "beta-only", hidden: true }),
+  ).not.toBeInTheDocument();
+  const toggle = screen.getByText("浏览完整模型目录");
+  fireEvent.click(toggle);
+  fireEvent.click(await screen.findByRole("button", { name: "beta-only" }));
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "beta-only", hidden: true }),
+    ).not.toBeInTheDocument(),
+  );
+  expect(screen.getByLabelText("模型", { exact: true })).toHaveValue(
+    "beta-only",
+  );
+});

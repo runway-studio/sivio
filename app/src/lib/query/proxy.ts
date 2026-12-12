@@ -1,4 +1,9 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { proxyApi } from "@/lib/api/proxy";
 import { toast } from "@/lib/toast";
 import { useTranslation } from "react-i18next";
@@ -6,6 +11,7 @@ import type {
   AppModeView,
   GlobalProxyConfig,
   AppProxyConfig,
+  ProxyStatus,
   ProxyStackWriteError,
   ProxyTakeoverStatus,
 } from "@/types/proxy";
@@ -22,18 +28,22 @@ export const proxyKeys = {
 
 // ========== 代理服务器状态 Hooks ==========
 
-/**
- * 获取代理服务器状态
- */
+const proxyStatusOptions = queryOptions({
+  queryKey: proxyKeys.status,
+  queryFn: () => proxyApi.getProxyStatus(),
+  refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
+  placeholderData: (previousData) => previousData,
+});
+
 export function useProxyStatusQuery() {
-  return useQuery({
-    queryKey: proxyKeys.status,
-    queryFn: () => proxyApi.getProxyStatus(),
-    // 仅在服务运行时轮询
-    refetchInterval: (query) => (query.state.data?.running ? 2000 : false),
-    // 保持之前的数据，避免闪烁
-    placeholderData: (previousData) => previousData,
-  });
+  return useQuery(proxyStatusOptions);
+}
+
+// Keep the full status cached for detail views. Uptime ticks must not redraw
+// the entire workspace when only the running flag matters.
+const selectRunning = (status: ProxyStatus) => status.running;
+export function useProxyRunningQuery() {
+  return useQuery({ ...proxyStatusOptions, select: selectRunning });
 }
 
 /**

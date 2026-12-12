@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { probeIdentity, useProbeInvalidation } from "./useProbeInvalidation";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, Check, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, Check, Globe2, Loader2, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { hasPendingMutation } from "@/lib/unsavedChanges";
 import { coreStatusLabel } from "@/lib/workspaceReadiness";
@@ -39,14 +39,12 @@ export function NetworkHealth({
   const requestTimeout = useRef<ReturnType<typeof setTimeout>>();
   const [checking, setChecking] = useState(false);
   const [observation, setObservation] = useState<Observation>();
-  const [expired, setExpired] = useState(false);
   const invalidate = useCallback(() => {
     clearTimeout(requestTimeout.current);
     epoch.current++;
     lock.current = false;
     setChecking(false);
     setObservation(undefined);
-    setExpired(true);
   }, []);
 
   useEffect(() => {
@@ -113,7 +111,6 @@ export function NetworkHealth({
         ok: result.successfulHttpResponse,
         detail: `Apple · HTTP ${result.httpStatus} · ${result.elapsedMs} ms`,
       });
-      setExpired(false);
     } catch (error) {
       if (ticket !== epoch.current || expected !== currentIdentity.current)
         return;
@@ -123,7 +120,6 @@ export function NetworkHealth({
         ok: false,
         detail: extractErrorMessage(error),
       });
-      setExpired(false);
     } finally {
       clearTimeout(timeout);
       if (ticket === epoch.current) {
@@ -145,15 +141,19 @@ export function NetworkHealth({
         ? AlertCircle
         : result?.ok
           ? Check
-          : RefreshCw;
+          : running
+            ? Globe2
+            : WifiOff;
   return (
     <section
-      className={`workspace-health ${failed ? "workspace-health-error" : result?.ok ? "workspace-health-success" : ""}`}
+      className={`workspace-health network-health ${failed ? "workspace-health-error" : result?.ok ? "workspace-health-success" : ""}`}
       aria-label={tr("网络连接状态", "Network connection status")}
     >
       <span className="workspace-health-icon">
         <Icon
-          size={18}
+          size={23}
+          strokeWidth={1.7}
+          aria-hidden
           className={checking || recovery?.pending ? "animate-spin" : ""}
         />
       </span>
@@ -180,14 +180,14 @@ export function NetworkHealth({
             : result
               ? `${result.detail} · ${new Date(result.at).toLocaleTimeString(i18n.language)}`
               : (snapshot.runtime.error ??
-                (expired && running
+                (running
                   ? tr(
-                      "配置或网络变化后需重新检查；模型响应单独验证。",
-                      "Recheck after configuration or network changes; verify models separately.",
+                      "检查 Apple 站点连通性，模型响应需单独验证。",
+                      "Check access to Apple. Verify model responses separately.",
                     )
                   : tr(
-                      "启动服务不代表目标或 AI 客户端已可用。",
-                      "A running service does not verify targets or AI clients.",
+                      "网络服务启动后可检查连接。",
+                      "Start the network service to check connectivity.",
                     )))}
         </p>
         {recovery && snapshot.runtime.error && (
@@ -199,7 +199,7 @@ export function NetworkHealth({
           </details>
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap gap-2">
+      <div className="flex max-w-full flex-wrap gap-2">
         {(failed || recovery) && (
           <Button
             size="sm"

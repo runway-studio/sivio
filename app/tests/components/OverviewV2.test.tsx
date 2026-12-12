@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -95,4 +101,62 @@ it("shows an unavailable network instead of inventing active connection state", 
     screen.queryByRole("button", { name: "切换节点" }),
   ).not.toBeInTheDocument();
   expect(screen.queryByText("由 Sivio 管理")).not.toBeInTheDocument();
+});
+
+it("opens the selected client's diagnostic without starting a paid check", async () => {
+  mount();
+  await screen.findAllByText("Provider · m1");
+  fireEvent.click(screen.getByRole("button", { name: "诊断 Codex" }));
+  const selected = await screen.findByRole("combobox", { name: "客户端" });
+  expect(selected).toHaveValue("codex");
+  expect(screen.getByText("客户端诊断与详细状态")).toHaveFocus();
+  fireEvent.change(selected, { target: { value: "gemini" } });
+  expect(selected).toHaveValue("gemini");
+  fireEvent.click(screen.getByRole("button", { name: "诊断 Codex" }));
+  expect(selected).toHaveValue("codex");
+  expect(
+    vi
+      .mocked(invoke)
+      .mock.calls.some(([key]) => key === "start_client_diagnostic"),
+  ).toBe(false);
+});
+
+it("skips hidden summary reads and limits refresh to local status", async () => {
+  const original = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation((command, payload: any) =>
+    command === "network_command" && payload.action === "desktop.get"
+      ? Promise.resolve({
+          preferences: { ...defaultDesktopPreferences, homeCards: ["network"] },
+        })
+      : original(command, payload),
+  );
+  mount();
+  await screen.findByRole("button", { name: /网络内核.*已停止/ });
+  await screen.findAllByText("Provider · m1");
+  fireEvent.click(screen.getByRole("button", { name: "刷新工作台状态" }));
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "刷新工作台状态" }),
+    ).toBeEnabled(),
+  );
+  const calls = vi.mocked(invoke).mock.calls;
+  expect(
+    calls.filter(
+      ([key, p]: any) => key === "network_command" && p.action === "snapshot",
+    ),
+  ).toHaveLength(2);
+  expect(
+    calls.some(([key]) =>
+      [
+        "get_usage_summary",
+        "get_proxy_status",
+        "start_client_diagnostic",
+      ].includes(key),
+    ),
+  ).toBe(false);
+  expect(
+    calls.some(
+      ([key, p]: any) => key === "network_command" && p.action === "home.probe",
+    ),
+  ).toBe(false);
 });

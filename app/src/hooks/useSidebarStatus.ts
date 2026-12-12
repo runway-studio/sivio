@@ -4,7 +4,7 @@ import type { AppId } from "@/lib/api";
 import * as authApi from "@/lib/api/auth";
 import type { ManagedAuthProvider } from "@/lib/api/auth";
 import { useProvidersQuery } from "@/lib/query";
-import { useProxyStatusQuery } from "@/lib/query/proxy";
+import { useProxyRunningQuery } from "@/lib/query/proxy";
 import { proxyApi } from "@/lib/api/proxy";
 import { useUsageSummary } from "@/lib/query/usage";
 import { PROXY_APP_IDS, isProxyAppId } from "@/config/appConfig";
@@ -32,7 +32,7 @@ const MANAGED_AUTH_PROVIDERS: ManagedAuthProvider[] = [
  * 侧栏需要的状态：每个应用的模式标签和提醒、今日花费、授权中心是否有账号要重新登录。
  */
 export function useSidebarStatus() {
-  const { data: proxyStatus } = useProxyStatusQuery();
+  const { data: serviceRunning } = useProxyRunningQuery();
   // 和应用页的模式行同一份数据（["providers", app, "mode"]），进出模式时一起刷新
   const modeQueries = useQueries({
     queries: PROXY_APP_IDS.map((app) => ({
@@ -53,7 +53,6 @@ export function useSidebarStatus() {
     })),
   });
 
-  const serviceRunning = proxyStatus?.running ?? false;
   const modes = PROXY_APP_IDS.map((_, index) => modeQueries[index]?.data?.mode);
   const modeKey = modes.join(",");
 
@@ -69,7 +68,7 @@ export function useSidebarStatus() {
         return {
           mode: "direct",
           mapping: desktopMapping,
-          alert: desktopMapping && proxyStatus !== undefined && !serviceRunning,
+          alert: desktopMapping && serviceRunning === false,
         };
       }
       if (!isProxyAppId(app)) {
@@ -79,13 +78,12 @@ export function useSidebarStatus() {
       return {
         mode,
         mapping: false,
-        alert:
-          mode !== "direct" && proxyStatus !== undefined && !serviceRunning,
+        alert: mode !== "direct" && serviceRunning === false,
       };
     };
     // modes 是每次渲染新建的数组，用 modeKey 判断变化
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [desktopMapping, proxyStatus, serviceRunning, modeKey]);
+  }, [desktopMapping, serviceRunning, modeKey]);
 
   const todayCost = parseFiniteNumber(todaySummary?.totalCost) ?? 0;
 

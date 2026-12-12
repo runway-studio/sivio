@@ -26,7 +26,7 @@ export function ClientReadinessSummary({ app }: { app: AppId }) {
   const primary = failure ?? model ?? configuration;
   const client = checks.find((check) => check.id === "client_read");
   return (
-    <div className="text-xs" role="status">
+    <div className="text-xs" role="status" data-state={primary?.state}>
       <p className={failure ? "text-destructive" : ""}>
         {primary
           ? readinessReasonLabel(primary.reasonCode, zh)

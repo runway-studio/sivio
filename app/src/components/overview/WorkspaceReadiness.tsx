@@ -1,6 +1,6 @@
 import { ClientDiagnostic } from "./ClientDiagnostic";
 import { useIsMutating } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { APP_IDS, getAppLabel } from "@/config/appConfig";
 import type { AppId } from "@/lib/api/types";
@@ -16,16 +16,23 @@ import { Button } from "@/components/ui/button";
 
 type ReadinessProps = {
   fixedApp?: AppId;
+  selection?: { app: AppId; onChange: (app: AppId) => void };
   onManageProviders?: (app: AppId) => void;
   onManageNetwork?: () => void;
 };
 
-export function WorkspaceReadinessDetails(props: ReadinessProps) {
+export function WorkspaceReadinessDetails({
+  detailsRef,
+  ...props
+}: ReadinessProps & {
+  detailsRef?: Ref<HTMLDetailsElement>;
+}) {
   const { i18n } = useTranslation();
   const [expanded, setExpanded] = useState<boolean>();
   return (
     <details
-      className="rounded-xl border"
+      ref={detailsRef}
+      className="workspace-diagnostics rounded-xl border"
       onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
       <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
@@ -46,13 +53,14 @@ export function WorkspaceReadiness({
   onManageProviders,
   onManageNetwork,
   fixedApp,
+  selection,
   visible = true,
 }: ReadinessProps & { visible?: boolean }) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const tr = (cn: string, en: string) => (zh ? cn : en);
   const [selectedApp, setApp] = useState<AppId>("claude");
-  const app = fixedApp ?? selectedApp;
+  const app = fixedApp ?? selection?.app ?? selectedApp;
   // A collapse can arrive between submitting a diagnostic and reading its pending state.
   const starting = useIsMutating({ mutationKey: diagnosticStartKey(app) }) > 0;
   const query = useWorkspaceReadiness(app, visible || starting);
@@ -76,7 +84,9 @@ export function WorkspaceReadiness({
             className="rounded-md border bg-background p-2"
             disabled={!!fixedApp}
             value={app}
-            onChange={(e) => setApp(e.target.value as AppId)}
+            onChange={(e) =>
+              (selection?.onChange ?? setApp)(e.target.value as AppId)
+            }
           >
             {APP_IDS.map((item) => (
               <option key={item} value={item}>

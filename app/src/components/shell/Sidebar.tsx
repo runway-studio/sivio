@@ -1,6 +1,6 @@
 import { visibleClientIds, clientCapabilityLabel } from "@/config/appConfig";
 import { NetworkControl } from "@/components/network/NetworkRuntime";
-import { useRef, type ComponentType } from "react";
+import { createContext, useContext, useRef, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { getVersion } from "@tauri-apps/api/app";
@@ -14,8 +14,7 @@ import {
   Terminal,
   BookOpen,
   ChartColumn,
-  ChevronsLeft,
-  ChevronsRight,
+  PanelLeft,
   Database,
   Folder,
   Globe,
@@ -77,6 +76,11 @@ interface SidebarProps {
 
 type DirectoryProps = SidebarProps & { collapsed: boolean };
 
+// Share one preferences query and one pair of native event listeners across the directory.
+const DirectoryPreferences = createContext<ReturnType<
+  typeof useWorkspacePreferences
+> | null>(null);
+
 /**
  * 主导航（v7）：顶条 44 → 应用列表（唯一滚动的区域）→ 全局 6 项（贴底）→ 底栏「应用 · 设置」。
  * 进入设置后整条侧栏换成设置目录。收起时是 72px 的图标轨；
@@ -87,50 +91,56 @@ export function Sidebar(props: SidebarProps) {
   const { t, i18n } = useTranslation();
   const navRef = useRef<HTMLElement>(null);
   const { collapsed, toggle } = useSidebarCollapsed(navRef);
+  const preferences = useWorkspacePreferences();
   const { view } = props;
   const inSettings = view === "settings";
 
   return (
-    <nav
-      ref={navRef}
-      data-testid="secondary-navigation"
-      aria-label={t("nav.mainLabel")}
-      className={cn(
-        "sivio-directory relative flex h-full shrink-0 flex-col overflow-hidden whitespace-nowrap border-e bg-sidebar text-body text-fg-1",
-      )}
-      style={{ width: sidebarWidth(collapsed) }}
-    >
-      <a
-        href="#content-area"
-        className="absolute -start-[999px] top-2 z-10 rounded-control bg-surface px-2 py-1 text-caption shadow-v7-sm focus:start-2"
+    <DirectoryPreferences.Provider value={preferences}>
+      <nav
+        ref={navRef}
+        data-testid="secondary-navigation"
+        data-domain={inSettings ? "settings" : props.domain}
+        aria-label={t("nav.mainLabel")}
+        className={cn(
+          "sivio-directory relative flex h-full shrink-0 flex-col overflow-hidden whitespace-nowrap border-e bg-sidebar text-body text-fg-1",
+        )}
+        style={{ width: sidebarWidth(collapsed) }}
       >
-        {t("nav.skipToContent")}
-      </a>
-      <SidebarTopBar
-        collapsed={collapsed}
-        onToggle={toggle}
-        domain={props.domain}
-        inSettings={inSettings}
-      />
-      {props.onResumeSetup && (
-        <div className="shrink-0 border-b border-border pb-2">
-          <NavItem
-            collapsed={collapsed}
-            selected={false}
-            icon={Cable}
-            label={i18n.language.startsWith("zh") ? "继续接入" : "Resume setup"}
-            onClick={props.onResumeSetup}
-          />
-        </div>
-      )}
-      {inSettings ? (
-        <SettingsDirectory {...props} collapsed={collapsed} />
-      ) : props.domain !== "model" ? (
-        <DomainDirectory {...props} collapsed={collapsed} />
-      ) : (
-        <MainDirectory {...props} collapsed={collapsed} />
-      )}
-    </nav>
+        <a
+          href="#content-area"
+          className="absolute -start-[999px] top-2 z-10 rounded-control bg-surface px-2 py-1 text-caption shadow-v7-sm focus:start-2"
+        >
+          {t("nav.skipToContent")}
+        </a>
+        <SidebarTopBar
+          collapsed={collapsed}
+          onToggle={toggle}
+          domain={props.domain}
+          inSettings={inSettings}
+        />
+        {props.onResumeSetup && (
+          <div className="shrink-0 border-b border-border pb-2">
+            <NavItem
+              collapsed={collapsed}
+              selected={false}
+              icon={Cable}
+              label={
+                i18n.language.startsWith("zh") ? "继续接入" : "Resume setup"
+              }
+              onClick={props.onResumeSetup}
+            />
+          </div>
+        )}
+        {inSettings ? (
+          <SettingsDirectory {...props} collapsed={collapsed} />
+        ) : props.domain !== "model" ? (
+          <DomainDirectory {...props} collapsed={collapsed} />
+        ) : (
+          <MainDirectory {...props} collapsed={collapsed} />
+        )}
+      </nav>
+    </DirectoryPreferences.Provider>
   );
 }
 
@@ -148,7 +158,6 @@ function SidebarTopBar({
   const { t, i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
   const label = collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar");
-  const Icon = collapsed ? ChevronsRight : ChevronsLeft;
   const title = inSettings
     ? t("nav.settings")
     : {
@@ -185,9 +194,9 @@ function SidebarTopBar({
           aria-label={label}
           aria-expanded={!collapsed}
           style={NO_DRAG}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control border border-border text-fg-2 hover:bg-subtle"
+          className="sivio-directory-toggle flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-fg-2 hover:bg-subtle"
         >
-          <Icon className="h-4 w-4" />
+          <PanelLeft className="h-[17px] w-[17px]" aria-hidden />
         </button>
       </HoverTip>
     </div>
@@ -268,6 +277,27 @@ function DomainDirectory({
               label={zh ? "管理模型" : "Manage models"}
               onClick={() => onSelectDomain("model")}
             />
+            <NavItem
+              collapsed={collapsed}
+              selected={false}
+              icon={ListFilter}
+              label={t("nav.modelPicker")}
+              onClick={() => onSelectPage("modelPicker")}
+            />
+            <NavItem
+              collapsed={collapsed}
+              selected={false}
+              icon={History}
+              label={t("nav.sessions")}
+              onClick={() => onSelectPage("sessions")}
+            />
+            <NavItem
+              collapsed={collapsed}
+              selected={false}
+              icon={ChartColumn}
+              label={t("nav.usage")}
+              onClick={() => onSelectPage("usage")}
+            />
           </>
         )}
       </div>
@@ -297,7 +327,7 @@ function MainDirectory({
   appsUpdateAvailable = false,
 }: DirectoryProps) {
   const { t } = useTranslation();
-  const preferences = useWorkspacePreferences();
+  const preferences = useContext(DirectoryPreferences)!;
   const { hasUpdate } = useUpdate();
   const { appStatus, todayCost, authNeedsAttention } = useSidebarStatus();
   const apps = visibleClientIds(visibleApps);
@@ -657,7 +687,7 @@ function NavItem({
   endDot?: boolean;
   onClick: () => void;
 }) {
-  const preferences = useWorkspacePreferences();
+  const preferences = useContext(DirectoryPreferences)!;
   const ring = selected ? "border-selected" : "border-sidebar";
   const dotFill = dotTone === "success" ? "bg-success" : "bg-fg-1";
   const accessibleName = [label, trailing, alert].filter(Boolean).join(" · ");
@@ -665,7 +695,7 @@ function NavItem({
     <span
       aria-hidden="true"
       className={cn(
-        "relative flex shrink-0",
+        "sivio-directory-icon relative flex shrink-0",
         preferences.menuIcon === "colorful" ? "text-primary" : "text-fg-2",
       )}
     >

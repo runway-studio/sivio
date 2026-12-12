@@ -105,6 +105,7 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 function NetworkWorkspaceContent({
   onManageProviders,
+  onOutboundSettings,
   selectedTab,
   commandSearch,
   onTabChange,
@@ -112,7 +113,8 @@ function NetworkWorkspaceContent({
   requestLeave,
 }: {
   selectedTab?: Tab;
-  commandSearch?: string;
+  commandSearch?: { name: string };
+  onOutboundSettings?: () => void;
   onManageProviders?: (app: AppId) => void;
   onTabChange?: (tab: Tab) => void;
   navigationRef?: MutableRefObject<((tab: Tab) => void) | null>;
@@ -136,7 +138,7 @@ function NetworkWorkspaceContent({
   const originalSettings = useRef<string | null>(null);
   const [search, setSearch] = useViewMemory("network-search", "");
   useEffect(() => {
-    if (commandSearch !== undefined) setSearch(commandSearch);
+    if (commandSearch !== undefined) setSearch(commandSearch.name);
   }, [commandSearch]);
   const [editor, setEditor] = useState<{
     id?: string;
@@ -429,7 +431,7 @@ function NetworkWorkspaceContent({
       )}
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+        className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${tab === "首页" ? "network-home-scroll" : ""}`}
       >
         <div className={tab === "节点" ? "px-4 py-3" : "p-6"}>
           {operationError && (
@@ -543,6 +545,7 @@ function NetworkWorkspaceContent({
                   snapshot={data}
                   onNavigate={navigateTab}
                   onManageProviders={onManageProviders}
+                  onOutboundSettings={onOutboundSettings}
                 />
               )}
               <div hidden={tab !== "流量"}>
@@ -1345,8 +1348,15 @@ function NetworkWorkspaceContent({
                         name: node,
                       },
                     );
-                    if (result && typeof result === "object" && "connectionCleanup" in result && result.connectionCleanup === "failed") {
-                      toast.warning(tr("节点已切换，但关闭旧连接失败，可在连接页重试。"));
+                    if (
+                      result &&
+                      typeof result === "object" &&
+                      "connectionCleanup" in result &&
+                      result.connectionCleanup === "failed"
+                    ) {
+                      toast.warning(
+                        tr("节点已切换，但关闭旧连接失败，可在连接页重试。"),
+                      );
                     }
                   }}
                 >

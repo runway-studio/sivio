@@ -1,74 +1,236 @@
 :root {
-  --primary: 252 63% 59%;
+  --primary: 253 61% 53%;
   --primary-foreground: 0 0% 100%;
+  --ring: 253 70% 62%;
   --bg-app: #fff;
-  --bg-sidebar: #fbfbfb;
-  --bg-card: #f5f5f7;
-  --bg-subtle: #eaeaef;
-  --bg-selected: #f0ebfc;
-  --border-strong: #e1e2e8;
-  --text-1: #202124;
-  --text-2: #626773;
-  --text-3: #626773;
-  --action-bg: #7055d8;
-  --action-hover: #6247c7;
-  --action-text: #7055d8;
-  --action-soft: #f0ebfc;
-  --ring: 252 63% 59%;
+  --bg-sidebar: #f3f3f8;
+  --bg-card: #f5f5f8;
+  --bg-subtle: #eaeaf0;
+  --bg-selected: #e7e2fc;
+  --border-strong: #d9d9e1;
+  --text-1: #1c1c22;
+  --text-2: #555762;
+  --text-3: #636571;
+  --action-bg: #6849d8;
+  --action-hover: #5839c3;
+  --action-text: #6040c9;
+  --action-soft: #efebff;
   --success: #24825d;
   --success-text: #207650;
-  --card: 240 11% 96%;
+  --card: 240 13% 97%;
+  --destructive: 356 74% 44%;
+  --workspace-canvas: #f6f6f9;
+  --shell-border: rgb(30 29 55 / 11%);
+  --shell-highlight: rgb(255 255 255 / 86%);
+  --shell-glass: rgb(255 255 255 / 64%);
+  --shell-selection: rgb(255 255 255 / 83%);
+  --shell-tint: #e4e0f8;
+  --shell-tail: #deebfa;
+  --shell-hover: rgb(33 28 67 / 6%);
+  --control-shadow:
+    inset 0 1px var(--shell-highlight), 0 1px 3px rgb(21 20 50 / 8%);
+  --panel-shadow: 0 1px 3px rgb(26 25 46 / 4%), 0 3px 10px rgb(26 25 46 / 2%);
 }
 .dark {
   --primary: 253 100% 81%;
-  --bg-app: #1b1b20;
-  --bg-sidebar: #202025;
-  --bg-card: #27272f;
-  --bg-subtle: #34343e;
-  --bg-selected: #38304f;
-  --text-1: #f1f1f4;
-  --text-2: #afb0bd;
-  --text-3: #afb0bd;
+  --primary-foreground: 255 36% 15%;
+  --ring: 253 100% 81%;
+  --bg-app: #202025;
+  --bg-sidebar: #26262d;
+  --bg-card: #2c2c34;
+  --bg-subtle: #3b3b44;
+  --bg-selected: #42375e;
+  --border-strong: #505059;
+  --text-1: #f2f2f6;
+  --text-2: #c7c7d1;
+  --text-3: #b1b1be;
   --action-bg: #b4a0ff;
   --action-fg: #211a36;
   --action-hover: #c1afff;
-  --action-text: #b4a0ff;
+  --action-text: #bdaaff;
   --action-soft: #38304f;
-  --ring: 253 100% 81%;
+  --success: #64dba4;
+  --success-text: #7ce3b1;
   --card: 240 9% 17%;
-}
-body {
-  font-family: "Helvetica Neue", "PingFang SC", Arial, sans-serif;
+  --destructive: 356 98% 75%;
+  --destructive-foreground: 355 45% 14%;
+  --workspace-canvas: #19191e;
+  --shell-border: rgb(255 255 255 / 10%);
+  --shell-highlight: rgb(255 255 255 / 9%);
+  --shell-glass: rgb(59 59 68 / 77%);
+  --shell-selection: rgb(255 255 255 / 14%);
+  --shell-tint: #332b47;
+  --shell-tail: #1c2b3e;
+  --shell-hover: rgb(255 255 255 / 7%);
+  --control-shadow:
+    inset 0 1px var(--shell-highlight), 0 1px 3px rgb(0 0 0 / 15%);
+  --panel-shadow: 0 2px 5px rgb(0 0 0 / 12%);
 }
 
-/* Neutral window chrome separates the three levels without changing the accent. */
-:root {
-  --shell-rail: #f3f3f4;
-  --shell-border: #e7e7e8;
-  --shell-shadow: 0 2px 12px rgb(25 28 31 / 4%);
+body {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
 }
-.dark {
-  --shell-rail: #16161b;
-  --shell-border: #303037;
-  --shell-shadow: 0 2px 12px rgb(0 0 0 / 16%);
-}
-.sivio-shell,
-.sivio-domain-rail {
-  background: var(--shell-rail);
+
+/* The sidebar reaches the window edge. Keep the material on navigation and
+   controls so scrolling lists don't allocate a blur layer per row. */
+.sivio-shell {
+  background: var(--bg-sidebar);
+  background-image:
+    radial-gradient(
+      ellipse 540px 85% at 0 0,
+      var(--shell-tint),
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 520px 68% at 0 100%,
+      var(--shell-tail),
+      transparent 100%
+    );
 }
 .sivio-window-bar {
-  padding-inline: 104px 20px;
+  padding-inline: 104px 16px;
 }
-.sivio-shell-body {
-  padding-inline-end: 8px;
-  padding-bottom: 8px;
+.sivio-window-bar > button {
+  order: 1;
+  margin-inline-start: auto;
+  -webkit-app-region: no-drag;
 }
-.sivio-workspace {
-  border: 1px solid var(--shell-border);
-  border-radius: 16px;
-  box-shadow: var(--shell-shadow);
-  background: var(--bg-app);
+.sivio-window-bar > span:first-child {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-1);
+}
+.sivio-domain-rail {
+  border-inline-end: 1px solid var(--shell-border);
+}
+.sivio-domain-rail button {
+  border-radius: 12px;
+  color: var(--action-text);
+}
+.sivio-domain-rail button[aria-current] {
+  border-color: transparent;
+  color: var(--action-fg);
+  background-color: var(--action-bg);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 30%),
+    0 2px 5px hsl(var(--primary) / 22%);
 }
 .sivio-directory {
+  background: transparent;
   border-color: var(--shell-border);
+}
+.sivio-directory button.rounded-control {
+  min-height: 31px;
+  border-radius: 9px;
+}
+.sivio-directory[data-domain="overview"] button.rounded-control,
+.sivio-directory[data-domain="network"] button.rounded-control {
+  min-height: 36px;
+}
+.sivio-directory button.rounded-control:hover,
+.sivio-directory-toggle:hover,
+.sivio-domain-rail button:not([aria-current]):hover {
+  background: var(--shell-hover);
+}
+.sivio-directory button[aria-current],
+.sivio-directory button[aria-current]:hover {
+  background: var(--shell-selection);
+  box-shadow:
+    inset 0 0 0 1px var(--shell-highlight),
+    0 1px 4px rgb(30 25 62 / 8%);
+  font-weight: 600;
+}
+.sivio-directory button[aria-current] .sivio-directory-icon {
+  color: var(--action-text);
+}
+.sivio-directory .sivio-directory-icon svg {
+  stroke-width: 1.8;
+}
+
+.sivio-page-toolbar {
+  border-color: var(--shell-border);
+  background: var(--bg-app);
+}
+.sivio-shell
+  :is(
+    .sivio-page-toolbar,
+    .workspace-page,
+    .network-home,
+    .workspace-health,
+    .sivio-directory
+  )
+  [data-button-variant] {
+  border-radius: 999px;
+}
+:is(.sivio-page-toolbar, .workspace-page, .network-home, .workspace-health)
+  [data-button-variant="outline"] {
+  background: var(--shell-glass);
+  border-color: var(--shell-border);
+  box-shadow: var(--control-shadow);
+}
+:is(.sivio-page-toolbar, .workspace-page, .network-home, .workspace-health)
+  [data-button-variant="outline"]:hover {
+  background: var(--bg-subtle);
+}
+.sivio-page-toolbar [data-button-variant="default"],
+.workspace-page [data-button-variant="default"] {
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 22%),
+    0 1px 3px hsl(var(--primary) / 18%);
+}
+html[data-window-active="false"] .sivio-domain-rail,
+html[data-window-active="false"] .sivio-directory {
+  opacity: 0.84;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root,
+  .dark {
+    --shell-glass: var(--bg-card);
+    --shell-selection: var(--bg-selected);
+    --shell-border: var(--border-strong);
+    --shell-highlight: transparent;
+  }
+  .sivio-shell {
+    background-image: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sivio-shell button,
+  .sivio-shell .animate-spin {
+    transition: none;
+    animation: none;
+    scale: 1;
+  }
+}
+
+.sivio-segments {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 2px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--shell-border);
+  border-radius: 20px;
+  padding: 3px;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 3%);
+}
+.sivio-segments button[aria-pressed="true"] {
+  background: var(--bg-app);
+  color: var(--text-1);
+  box-shadow: var(--control-shadow);
+  font-weight: 600;
+}
+.sivio-segments button[aria-pressed="false"]:hover {
+  background: var(--shell-hover);
+}
+[role="dialog"] [data-button-variant].rounded-control {
+  border-radius: 999px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  [role="dialog"].backdrop-blur-xl {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--bg-app);
+  }
 }

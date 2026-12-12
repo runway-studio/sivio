@@ -1,328 +1,421 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { APP_IDS, PROXY_APP_IDS, getAppLabel } from "@/config/appConfig";
-import type { AppId } from "@/lib/api";
-import { providersQueryOptions } from "@/lib/query";
-import { modelHubApi } from "@/lib/api/model-hub";
-import { sessionsApi } from "@/lib/api/sessions";
-import { networkApi } from "@/components/network/networkApi";
-import type { GlobalPage } from "@/lib/navigation";
+import {
+  ArrowDown,
+  ArrowUp,
+  Boxes,
+  Cable,
+  CornerDownLeft,
+  History,
+  Loader2,
+  Search,
+  SearchX,
+  Server,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import {
   Command,
-  CommandInput,
-  CommandList,
-  CommandEmpty,
   CommandGroup,
+  CommandInput,
   CommandItem,
+  CommandList,
 } from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
+  DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { AppGlyph } from "./AppGlyph";
+import {
+  scopes,
+  searchCommands,
+  useCommandCatalog,
+  type CommandTarget,
+  type Scope,
+} from "./commandCatalog";
+import "./CommandPalette.css";
 
-export type CommandTarget =
-  | { kind: "app"; app: AppId }
-  | { kind: "page"; page: GlobalPage | "settings" }
-  | { kind: "model"; app: AppId; providerId: string; model: string }
-  | { kind: "node"; name: string }
-  | { kind: "session"; providerId: string; sessionId: string };
-export interface CommandEntry {
-  id: string;
-  group: string;
-  label: string;
-  keywords: string;
-  target: CommandTarget;
-}
-export function searchCommands(
-  entries: CommandEntry[],
-  query: string,
-  limit: number,
-) {
-  const q = query.trim().toLowerCase();
-  return entries
-    .filter((e) => `${e.label} ${e.keywords}`.toLowerCase().includes(q))
-    .slice(0, limit);
-}
-export function CommandPalette({
-  onSelect,
-  isBusy,
-}: {
+export {
+  searchCommands,
+  type CommandEntry,
+  type CommandTarget,
+} from "./commandCatalog";
+
+type Props = {
   onSelect: (target: CommandTarget) => void;
   isBusy: () => boolean;
-}) {
+};
+const categories = Object.keys(scopes) as Scope[];
+const icons: Partial<Record<Scope, LucideIcon>> = {
+  models: Boxes,
+  providers: Server,
+  nodes: Cable,
+  sessions: History,
+};
+const pageSize = 30;
+
+export function CommandPalette({ onSelect, isBusy }: Props) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
-  const tr = (cn: string, en: string) => (zh ? cn : en);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(30);
-  const [blocked, setBlocked] = useState(false);
   const previousFocus = useRef<HTMLElement | null>(null);
   const composing = useRef(false);
-  const show = () => {
+  function show() {
     previousFocus.current = document.activeElement as HTMLElement;
-    setQuery("");
-    setLimit(30);
-    setBlocked(isBusy());
+    composing.current = false;
     setOpen(true);
-  };
-  const showRef = useRef(show);
-  showRef.current = show;
+  }
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229 || event.repeat) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        if (document.querySelector('[role="dialog"]')) return;
+        if (document.querySelector('[role="dialog"], [role="alertdialog"]'))
+          return;
         event.preventDefault();
-        showRef.current();
+        show();
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const providers = useQueries({
-    queries: APP_IDS.map((app) => ({
-      ...providersQueryOptions(app),
-      enabled: open,
-    })),
-  });
-  const catalogs = useQueries({
-    queries: PROXY_APP_IDS.map((app) => ({
-      queryKey: ["model-picker", app],
-      queryFn: () => modelHubApi.catalog(app),
-      enabled: open,
-    })),
-  });
-  const sessions = useQuery({
-    queryKey: ["command-session-titles"],
-    queryFn: () => sessionsApi.list(),
-    enabled: open,
-    staleTime: 30000,
-  });
-  const nodes = useQuery({
-    queryKey: ["command-node-names"],
-    queryFn: () =>
-      networkApi<{ proxies: Record<string, unknown> }>("controller", {
-        method: "GET",
-        path: "/proxies",
-      }),
-    enabled: open,
-    retry: false,
-    staleTime: 5000,
-  });
-  // Explicit projection: never serialize provider settings, session summaries, source paths or transcripts into the index.
-  const entries = useMemo(() => {
-    const list: CommandEntry[] = APP_IDS.map((app) => ({
-      id: `app:${app}`,
-      group: tr("客户端", "Clients"),
-      label: getAppLabel(app),
-      keywords: `${app} 客户端 client`,
-      target: { kind: "app", app },
-    }));
-    for (const [page, cn, en] of [
-      ["overview", "概览", "Overview"],
-      ["modelPicker", "模型选择", "Models"],
-      ["apps", "安装与管理", "Install and manage"],
-      ["network", "网络", "Network"],
-      ["sessions", "会话", "Sessions"],
-      ["auth", "授权中心", "Authorization"],
-      ["settings", "设置", "Settings"],
-    ] as const)
-      list.push({
-        id: `page:${page}`,
-        group: tr("导航", "Navigation"),
-        label: tr(cn, en),
-        keywords: `${cn} ${en}`,
-        target: { kind: "page", page },
-      });
-    providers.forEach((q, i) =>
-      Object.values(q.data?.providers ?? {}).forEach((p) =>
-        list.push({
-          id: `provider:${APP_IDS[i]}:${p.id}`,
-          group: tr("供应商", "Providers"),
-          label: `${getAppLabel(APP_IDS[i])} · ${p.name.slice(0, 160)}`,
-          keywords: "供应商 provider",
-          target: { kind: "app", app: APP_IDS[i] },
-        }),
-      ),
-    );
-    catalogs.forEach((q, i) =>
-      q.data?.providers.forEach((p) =>
-        p.models.forEach((model) =>
-          list.push({
-            id: `model:${PROXY_APP_IDS[i]}:${p.id}:${model}`,
-            group: tr("模型", "Models"),
-            label: `${p.name.slice(0, 80)} · ${model.slice(0, 160)}`,
-            keywords: `${PROXY_APP_IDS[i]} 模型 model`,
-            target: {
-              kind: "model",
-              app: PROXY_APP_IDS[i],
-              providerId: p.id,
-              model,
-            },
-          }),
-        ),
-      ),
-    );
-    Object.keys(nodes.data?.proxies ?? {}).forEach((name) =>
-      list.push({
-        id: `node:${name}`,
-        group: tr("节点", "Nodes"),
-        label: name.slice(0, 160),
-        keywords: "节点 node",
-        target: { kind: "node", name },
-      }),
-    );
-    [...(sessions.data ?? [])]
-      .sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0))
-      .slice(0, 100)
-      .forEach((s) => {
-        if (s.title)
-          list.push({
-            id: `session:${s.providerId}:${s.sessionId}`,
-            group: tr("最近会话", "Recent sessions"),
-            label: s.title.slice(0, 160),
-            keywords: `${s.providerId} 会话 session`,
-            target: {
-              kind: "session",
-              providerId: s.providerId,
-              sessionId: s.sessionId,
-            },
-          });
-      });
-    return list;
-  }, [providers, catalogs, sessions.data, nodes.data, zh]);
-  const matches = searchCommands(entries, query, Number.MAX_SAFE_INTEGER);
-  const groups = [...new Set(matches.map((e) => e.group))];
+  const close = () => setOpen(false);
   return (
     <>
       <Button
         size="sm"
         variant="ghost"
+        className="sivio-command-trigger shrink-0 rounded-full border px-2.5 text-xs"
         onClick={show}
-        aria-label={tr("搜索命令 ⌘K", "Search commands ⌘K")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-keyshortcuts="Meta+K Control+K"
+        aria-label={zh ? "搜索命令 ⌘K" : "Search commands ⌘K"}
       >
-        ⌘K
+        <Search size={13} aria-hidden />
+        <kbd>⌘K</kbd>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          className="max-w-2xl"
+          className="sivio-command-palette w-[calc(100%-32px)] max-w-[640px] overflow-hidden"
+          overlayClassName="sivio-command-overlay"
           zIndex="top"
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            previousFocus.current?.isConnected && previousFocus.current.focus();
+          onInteractOutside={(event) => {
+            if (composing.current) event.preventDefault();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (composing.current || event.isComposing || event.keyCode === 229)
+              event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (previousFocus.current?.isConnected)
+              previousFocus.current.focus();
           }}
         >
-          <DialogHeader>
-            <DialogTitle>{tr("搜索与导航", "Search and navigate")}</DialogTitle>
-            <DialogDescription>
-              {tr(
-                "选择结果打开原管理入口，配置切换仍需确认。",
-                "Results open existing management flows; configuration changes still require confirmation.",
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <Command
-            label={tr("搜索命令", "Search commands")}
-            shouldFilter={false}
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={() => {
-              composing.current = false;
-            }}
-            onKeyDownCapture={(e) => {
-              if (
-                (composing.current ||
-                  e.nativeEvent.isComposing ||
-                  e.keyCode === 229) &&
-                ["Enter", "Escape", "ArrowUp", "ArrowDown"].includes(e.key)
-              ) {
-                e.preventDefault();
-                e.stopPropagation();
-              }
-            }}
-          >
-            <CommandInput
-              aria-label={tr("搜索命令", "Search commands")}
-              value={query}
-              onValueChange={(v) => {
-                setQuery(v);
-                setLimit(30);
-                setBlocked(isBusy());
-              }}
+          <DialogTitle className="sr-only">
+            {zh ? "搜索与导航" : "Search and navigate"}
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            {zh
+              ? "选择结果打开管理页面，配置更改仍需确认。"
+              : "Open a management page. Configuration changes still require confirmation."}
+          </DialogDescription>
+          {open && (
+            <CommandCatalog
+              zh={zh}
+              composing={composing}
+              isBusy={isBusy}
+              close={close}
+              onSelect={onSelect}
             />
-            {blocked && (
-              <p role="status" className="px-3 text-sm">
-                {tr(
-                  "配置写入中，请完成后再导航。",
-                  "Configuration is being saved; finish before navigating.",
-                )}
-              </p>
-            )}
-            {(providers.some((p) => p.isError || p.data?.readError) ||
-              catalogs.some((p) => p.isError) ||
-              nodes.isError ||
-              sessions.isError) && (
-              <p className="px-3 text-xs text-muted-foreground">
-                {tr(
-                  "部分目录暂不可用；已加载结果仍可使用。",
-                  "Some catalogs are unavailable; loaded results remain available.",
-                )}
-              </p>
-            )}
-            <CommandList className="max-h-[55vh]">
-              <CommandEmpty>
-                {tr("没有匹配结果", "No matching results")}
-              </CommandEmpty>
-              {groups.map((group) => (
-                <CommandGroup key={group} heading={group}>
-                  {matches
-                    .filter((e) => e.group === group)
-                    .slice(0, limit)
-                    .map((entry) => (
-                      <CommandItem
-                        key={entry.id}
-                        value={entry.id}
-                        disabled={blocked}
-                        onSelect={() => {
-                          if (composing.current) return;
-                          if (isBusy()) {
-                            setBlocked(true);
-                            return;
-                          }
-                          setOpen(false);
-                          onSelect(entry.target);
-                        }}
-                      >
-                        {entry.label}
-                      </CommandItem>
-                    ))}
-                </CommandGroup>
-              ))}
-              {groups.some(
-                (group) =>
-                  matches.filter((e) => e.group === group).length > limit,
-              ) && (
-                <CommandItem
-                  value="load-more"
-                  onSelect={() => setLimit((n) => n + 30)}
-                >
-                  {tr("显示更多结果", "Show more results")}
-                </CommandItem>
-              )}
-            </CommandList>
-          </Command>
-          <Button variant="ghost" onClick={() => setOpen(false)}>
-            {tr("关闭", "Close")}
-          </Button>
+          )}
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+type DialogProps = Props & {
+  zh: boolean;
+  composing: MutableRefObject<boolean>;
+  close: () => void;
+};
+
+function CommandCatalog(props: DialogProps) {
+  const catalog = useCommandCatalog(props.zh);
+  // Keep keystrokes in a child so useQueries and the directory projections stay idle.
+  return <CommandSearch {...props} catalog={catalog} />;
+}
+
+function CommandSearch({
+  zh,
+  composing,
+  isBusy,
+  onSelect,
+  close,
+  catalog,
+}: DialogProps & {
+  catalog: ReturnType<typeof useCommandCatalog>;
+}) {
+  const tr = (cn: string, en: string) => (zh ? cn : en);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
+  const [scope, setScope] = useState<Scope | "all">("all");
+  const [page, setPage] = useState(1);
+  const limit = scope === "all" ? 6 : page * pageSize;
+  const [blocked, setBlocked] = useState(isBusy);
+  useEffect(() => setBlocked(isBusy()), [isBusy]);
+
+  const active = scope === "all" ? categories : [scope];
+  const loading = active.some((key) => catalog.loading[key]);
+  const failed = active.filter((key) => catalog.failures[key].length > 0);
+  const groups = useMemo(
+    () =>
+      (scope === "all" ? categories : [scope])
+        .map((key) => ({
+          key,
+          matches: searchCommands(catalog.entries[key], query, limit + 1),
+        }))
+        .filter(({ matches }) => matches.length),
+    [catalog.entries, query, scope, limit],
+  );
+
+  function filter(value: string, category = scope) {
+    setQuery(value);
+    setScope(category);
+    setPage(1);
+    setBlocked(isBusy());
+    if (list.current) list.current.scrollTop = 0;
+    input.current?.focus();
+  }
+
+  return (
+    <Command
+      label={tr("搜索命令", "Search commands")}
+      className="min-h-0 bg-transparent text-fg-1"
+      shouldFilter={false}
+      onCompositionStart={() => {
+        composing.current = true;
+      }}
+      onCompositionEnd={() => {
+        composing.current = false;
+      }}
+      onKeyDownCapture={(e) => {
+        // Let toolbar buttons handle Enter without selecting a command.
+        if (e.key === "Enter" && e.target instanceof HTMLButtonElement) {
+          e.stopPropagation();
+          return;
+        }
+        if (
+          (composing.current ||
+            e.nativeEvent.isComposing ||
+            e.keyCode === 229) &&
+          ["Enter", "Escape", "ArrowUp", "ArrowDown"].includes(e.key)
+        ) {
+          e.stopPropagation();
+        }
+      }}
+    >
+      <div className="flex shrink-0 items-center gap-2 px-5">
+        <CommandInput
+          ref={input}
+          value={query}
+          aria-label={tr("搜索命令", "Search commands")}
+          placeholder={tr(
+            "搜索页面、客户端、模型或会话",
+            "Search pages, clients, models or sessions",
+          )}
+          onValueChange={(value) => filter(value)}
+        />
+        {query && (
+          <Button
+            size="icon-compact"
+            variant="ghost"
+            aria-label={tr("清空搜索", "Clear search")}
+            onClick={() => filter("")}
+          >
+            <X size={16} aria-hidden />
+          </Button>
+        )}
+        <button
+          type="button"
+          className="sivio-command-esc"
+          aria-label={tr("关闭", "Close")}
+          onClick={close}
+        >
+          <kbd>esc</kbd>
+        </button>
+      </div>
+      <div
+        className="sivio-command-scopes"
+        role="group"
+        aria-label={tr("搜索范围", "Search scope")}
+      >
+        {(["all", ...categories] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={scope === key}
+            onClick={() => filter(query, key)}
+          >
+            {key === "all" ? tr("全部", "All") : scopes[key][zh ? 0 : 1]}
+          </button>
+        ))}
+      </div>
+      {blocked && (
+        <p role="status" className="px-5 pt-3 text-xs text-warning-text">
+          {tr(
+            "配置写入中，请完成后再导航。",
+            "Configuration is being saved; finish before navigating.",
+          )}
+        </p>
+      )}
+      <CommandList
+        ref={list}
+        className="min-h-0 max-h-none flex-1 px-2 py-1"
+        label={tr("搜索结果", "Search results")}
+        aria-busy={loading}
+      >
+        {groups.map(({ key, matches }) => (
+          <CommandGroup key={key} heading={scopes[key][zh ? 0 : 1]}>
+            {matches
+              .slice(0, limit)
+              .map(({ id, label, target, detail, icon }) => {
+                const Icon = icon ?? icons[key] ?? Search;
+                return (
+                  <CommandItem
+                    key={id}
+                    value={id}
+                    disabled={blocked}
+                    onSelect={() => {
+                      if (composing.current) return;
+                      if (isBusy()) {
+                        setBlocked(true);
+                        return;
+                      }
+                      close();
+                      onSelect(target);
+                    }}
+                  >
+                    <span className="sivio-command-glyph" aria-hidden>
+                      {key === "clients" && target.kind === "app" ? (
+                        <AppGlyph app={target.app} />
+                      ) : (
+                        <Icon />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate" title={label}>
+                      {label}
+                    </span>
+                    {detail && (
+                      <span className="max-w-[32%] truncate text-xs text-fg-2">
+                        {detail}
+                      </span>
+                    )}
+                    <CornerDownLeft
+                      className="sivio-command-return"
+                      aria-hidden
+                    />
+                  </CommandItem>
+                );
+              })}
+            {matches.length > limit && (
+              <CommandItem
+                value={`more:${key}`}
+                disabled={blocked}
+                className="text-action-text"
+                onSelect={() => {
+                  if (scope === "all") filter(query, key);
+                  else setPage((n) => n + 1);
+                }}
+              >
+                {scope === "all"
+                  ? tr(
+                      `查看全部${scopes[key][0]}`,
+                      `View all ${scopes[key][1].toLowerCase()}`,
+                    )
+                  : tr("显示更多结果", "Show more results")}
+              </CommandItem>
+            )}
+          </CommandGroup>
+        ))}
+        {!groups.length && (
+          <div className="sivio-command-empty" role="status">
+            {loading ? (
+              <>
+                <Loader2 className="motion-safe:animate-spin" aria-hidden />
+                {tr("正在读取目录…", "Loading catalogs…")}
+              </>
+            ) : (
+              <>
+                <SearchX aria-hidden />
+                <p className="text-sm font-medium text-fg-1">
+                  {query.trim()
+                    ? tr("没有匹配结果", "No matching results")
+                    : tr("暂无可用项目", "No items available")}
+                </p>
+                <p>
+                  {tr(
+                    "试试其他关键词或切换搜索范围。",
+                    "Try different keywords or switch the search scope.",
+                  )}
+                </p>
+              </>
+            )}
+          </div>
+        )}
+      </CommandList>
+      <footer className="sivio-command-footer">
+        <div role="status" className="min-w-0 flex-1 truncate">
+          {failed.length ? (
+            <>
+              {tr("部分目录暂不可用", "Some catalogs are unavailable")}
+              <button
+                type="button"
+                className="mx-2 font-medium text-action-text"
+                disabled={loading}
+                onClick={() => {
+                  for (const key of failed) {
+                    for (const q of catalog.failures[key]) void q.refetch();
+                  }
+                  input.current?.focus();
+                }}
+              >
+                {tr("重试", "Retry")}
+              </button>
+            </>
+          ) : loading && groups.length > 0 ? (
+            tr("正在读取目录…", "Loading catalogs…")
+          ) : (
+            tr("选择结果打开对应页面", "Open the selected page")
+          )}
+        </div>
+        <span>
+          <kbd>
+            <ArrowUp />
+          </kbd>
+          <kbd>
+            <ArrowDown />
+          </kbd>
+          {tr("选择", "Navigate")}
+        </span>
+        <span>
+          <kbd>
+            <CornerDownLeft />
+          </kbd>
+          {tr("打开", "Open")}
+        </span>
+      </footer>
+    </Command>
   );
 }

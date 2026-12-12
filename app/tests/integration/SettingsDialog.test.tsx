@@ -128,7 +128,9 @@ describe("SettingsPage integration", () => {
     const onImportSuccess = vi.fn();
     renderDialog({ onImportSuccess });
 
-    fireEvent.click(await screen.findByText("settings.selectConfigFile"));
+    // 设置加载后会替换临时恢复入口，等数据目录出现再查找文件选择按钮。
+    await screen.findByPlaceholderText("settings.browsePlaceholderApp");
+    fireEvent.click(screen.getByText("settings.selectConfigFile"));
     await waitFor(() =>
       expect(screen.getByTestId("selected-file").textContent).toContain(
         "/mock/import-settings.json",

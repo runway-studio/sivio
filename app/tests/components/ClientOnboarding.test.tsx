@@ -142,6 +142,7 @@ async function startModelDraft() {
   const props = mount();
   await screen.findByText("Readiness: claude");
   fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
+  fireEvent.click(await screen.findByText("Browse the full model catalog"));
   fireEvent.click(await screen.findByRole("button", { name: "draft-model" }));
   return props;
 }

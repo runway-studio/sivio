@@ -1,14 +1,78 @@
 import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import {
+  Activity,
+  Boxes,
+  Globe,
+  Waypoints,
+  type LucideIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import { APP_IDS } from "@/config/appConfig";
 import { providersQueryOptions } from "@/lib/query";
-import { useProxyStatusQuery } from "@/lib/query/proxy";
-import { useWorkspacePreferences } from "@/lib/desktopPreferences";
+import { useProxyRunningQuery } from "@/lib/query/proxy";
+import { useUsageSummary } from "@/lib/query/usage";
+import {
+  defaultDesktopPreferences,
+  useDesktopPreferences,
+} from "@/lib/desktopPreferences";
 import { coreStatusLabel } from "@/lib/workspaceReadiness";
 import type { GlobalPage } from "@/lib/navigation";
 import type { NetworkSnapshot } from "@/components/network/networkTypes";
 
-/** Preserve the existing home-card preferences in a secondary, compact summary. */
+function ProviderCount() {
+  const providers = useQueries({
+    queries: APP_IDS.map((app) => ({
+      ...providersQueryOptions(app),
+      staleTime: 5000,
+    })),
+  });
+  if (
+    providers.some(
+      (query) => query.isError || !query.data || query.data.readError,
+    )
+  )
+    return <>—</>;
+  return (
+    <>
+      {providers.reduce(
+        (sum, query) => sum + Object.keys(query.data!.providers).length,
+        0,
+      )}
+    </>
+  );
+}
+
+function RouterStatus({ zh }: { zh: boolean }) {
+  const proxy = useProxyRunningQuery();
+  return (
+    <>
+      {proxy.isError || proxy.data === undefined
+        ? "—"
+        : coreStatusLabel(proxy.data ? "running" : "stopped", zh)}
+    </>
+  );
+}
+
+function TodayUsage({ zh }: { zh: boolean }) {
+  const usage = useUsageSummary({ preset: "today" });
+  if (usage.isError)
+    return <small>{zh ? "统计暂不可用" : "Statistics unavailable"}</small>;
+  const format = (value?: number) => value?.toLocaleString() ?? "—";
+  return (
+    <>
+      <span>
+        {format(usage.data?.totalRequests)}{" "}
+        <small>{zh ? "次请求" : "requests"}</small>
+      </span>
+      <span>
+        {format(usage.data?.realTotalTokens)} <small>tokens</small>
+      </span>
+    </>
+  );
+}
+
+/** Mount the queries only for the summaries enabled in desktop preferences. */
 export function WorkspaceStats({
   snapshot,
   onOpen,
@@ -18,64 +82,64 @@ export function WorkspaceStats({
 }) {
   const { i18n } = useTranslation();
   const zh = i18n.language.startsWith("zh");
-  const preferences = useWorkspacePreferences();
-  const proxy = useProxyStatusQuery();
-  const providers = useQueries({
-    queries: APP_IDS.map((app) => ({
-      ...providersQueryOptions(app),
-      enabled: preferences.homeCards.includes("providers"),
-    })),
-  });
-  const providerCount = providers.some(
-    (query) => query.isError || !query.data || query.data.readError,
-  )
-    ? "—"
-    : String(
-        providers.reduce(
-          (sum, query) => sum + Object.keys(query.data?.providers ?? {}).length,
-          0,
-        ),
-      );
-  const cards = [
-    {
-      id: "router",
-      label: zh ? "AI 路由服务" : "AI router",
-      value:
-        proxy.isError || !proxy.data
-          ? "—"
-          : coreStatusLabel(proxy.data.running ? "running" : "stopped", zh),
-      target: "modelConnections" as const,
-    },
-    {
-      id: "network",
-      label: zh ? "网络内核" : "Network core",
-      value: coreStatusLabel(snapshot?.runtime.phase, zh, !snapshot),
-      target: "network" as const,
-    },
-    {
-      id: "providers",
-      label: zh ? "供应商配置" : "Provider configurations",
-      value: providerCount,
-      target: "apps" as const,
-    },
-  ].filter((card) =>
-    preferences.homeCards.includes(
-      card.id as "router" | "network" | "providers",
-    ),
-  );
+  const prefs = useDesktopPreferences();
+  const cards =
+    prefs.data?.preferences?.homeCards ??
+    (prefs.isPending ? [] : defaultDesktopPreferences.homeCards);
   if (!cards.length) return null;
+  const item = (
+    id: (typeof cards)[number],
+    label: string,
+    Icon: LucideIcon,
+    target: GlobalPage,
+    value: ReactNode,
+  ) =>
+    cards.includes(id) && (
+      <button
+        className="workspace-metric"
+        data-metric={id}
+        onClick={() => onOpen(target)}
+      >
+        <span>
+          <Icon size={15} aria-hidden />
+          {label}
+        </span>
+        <strong>{value}</strong>
+      </button>
+    );
   return (
-    <div className="flex flex-wrap gap-3">
-      {cards.map((card) => (
-        <button
-          key={card.id}
-          className="min-w-0 flex-1 rounded-lg border bg-muted/20 px-4 py-3 text-left hover:bg-muted/50"
-          onClick={() => onOpen(card.target)}
-        >
-          <span className="text-xs text-muted-foreground">{card.label}</span>
-          <span className="mt-1 block text-sm font-medium">{card.value}</span>
-        </button>
-      ))}
-    </div>
+    <section
+      className="workspace-card workspace-stats"
+      aria-label={zh ? "运行概览" : "Status at a glance"}
+    >
+      {item(
+        "network",
+        zh ? "网络内核" : "Network core",
+        Globe,
+        "network",
+        coreStatusLabel(snapshot?.runtime.phase, zh, !snapshot),
+      )}
+      {item(
+        "router",
+        zh ? "AI 路由服务" : "AI router",
+        Waypoints,
+        "modelConnections",
+        <RouterStatus zh={zh} />,
+      )}
+      {item(
+        "providers",
+        zh ? "供应商配置" : "Providers",
+        Boxes,
+        "apps",
+        <ProviderCount />,
+      )}
+      {item(
+        "usage",
+        zh ? "今日用量 · 本地观测" : "Today · locally observed",
+        Activity,
+        "usage",
+        <TodayUsage zh={zh} />,
+      )}
+    </section>
   );
 }

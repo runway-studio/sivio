@@ -78,8 +78,8 @@ export function ModelPickerContent({
   const cache = useQueryClient();
   const [app, setApp] = useState(initialApp);
   const [search, setSearch] = useState("");
-  const [provider, setProvider] = useState("");
-  const [model, setModel] = useState("");
+  const [draft, setDraft] = useState(initialSelection);
+  const [browsing, setBrowsing] = useState(false);
   const [pendingClient, setPendingClient] = useState<ProxyAppId>();
   const writeLock = useRef(false);
   const query = useQuery({
@@ -87,44 +87,17 @@ export function ModelPickerContent({
     queryFn: () => modelHubApi.catalog(app),
     refetchOnWindowFocus: false,
   });
-  const commandApplied = useRef<typeof initialSelection>();
-  const baseline = useRef<{
-    app: ProxyAppId;
-    provider: string;
-    model: string;
-  }>();
-  const draft = useRef({ provider, model });
-  draft.current = { provider, model };
+  // The latest catalog is the saved baseline. Only explicit edits override it,
+  // so a refresh can update that baseline without replacing the user's draft.
+  const savedProvider = query.data?.providerId ?? "";
+  const savedModel = query.data?.model ?? "";
+  const provider = draft?.providerId ?? savedProvider;
+  const model = draft?.model ?? savedModel;
+  const dirty = !!draft && (provider !== savedProvider || model !== savedModel);
+  useUnsavedValue(page && dirty);
   useEffect(() => {
-    if (!query.data) return;
-    const previous = baseline.current;
-    const dirty =
-      previous?.app === app &&
-      (draft.current.provider !== previous.provider ||
-        draft.current.model !== previous.model);
-    const newCommand =
-      initialSelection && commandApplied.current !== initialSelection;
-    if (dirty && !newCommand) return; // Refreshing a changed revision must not discard a user's draft.
-    baseline.current = {
-      app,
-      provider: query.data.providerId ?? "",
-      model: query.data.model ?? "",
-    };
-    if (initialSelection && newCommand) {
-      setProvider(initialSelection.providerId);
-      setModel(initialSelection.model);
-      commandApplied.current = initialSelection;
-    } else {
-      setProvider(query.data.providerId ?? "");
-      setModel(query.data.model ?? "");
-    }
-  }, [query.data, app, initialSelection]);
-  useUnsavedValue(
-    page &&
-      baseline.current?.app === app &&
-      (provider !== baseline.current.provider ||
-        model !== baseline.current.model),
-  );
+    if (query.data && draft && !dirty) setDraft(undefined);
+  }, [draft, dirty, query.data]);
   const save = useMutation({
     mutationFn: () =>
       modelHubApi.select(app, provider, model.trim(), query.data!.revision),
@@ -134,13 +107,8 @@ export function ModelPickerContent({
       setBusy(false);
     },
     onSuccess: async (saved) => {
-      baseline.current = {
-        app,
-        provider: saved.providerId ?? "",
-        model: saved.model ?? "",
-      };
-      setProvider(saved.providerId ?? "");
-      setModel(saved.model ?? "");
+      cache.setQueryData(["model-picker", app], saved);
+      setDraft(undefined);
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["providers"] }),
         cache.invalidateQueries({ queryKey: proxyKeys.status }),
@@ -154,10 +122,6 @@ export function ModelPickerContent({
   usePendingMutation(save.isPending);
   const selected = query.data?.providers.find((p) => p.id === provider);
   const q = search.trim().toLowerCase();
-  const dirty =
-    baseline.current?.app === app &&
-    (provider !== baseline.current.provider ||
-      model !== baseline.current.model);
   useEffect(() => {
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
@@ -177,11 +141,9 @@ export function ModelPickerContent({
   }
   function changeClient(next: ProxyAppId) {
     if (next === app || save.isPending) return;
-    setProvider("");
-    setModel("");
+    setDraft(undefined);
     setSearch("");
     save.reset();
-    baseline.current = undefined;
     setApp(next);
     onClientChange?.(next);
     setPendingClient(undefined);
@@ -197,7 +159,7 @@ export function ModelPickerContent({
       disabled={save.isPending}
     />
   );
-  const modelList = (
+  const modelList = (!page || browsing) && (
     <div
       className={
         page
@@ -265,8 +227,7 @@ export function ModelPickerContent({
                     disabled={save.isPending}
                     aria-pressed={provider === p.id && model === id}
                     onClick={() => {
-                      setProvider(p.id);
-                      setModel(id);
+                      setDraft({ providerId: p.id, model: id });
                       save.reset();
                     }}
                     className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-muted aria-pressed:bg-primary/10"
@@ -283,8 +244,8 @@ export function ModelPickerContent({
                     disabled={save.isPending}
                     className="px-2 py-2 text-xs text-primary"
                     onClick={() => {
-                      setProvider(p.id);
-                      setModel("");
+                      setDraft({ providerId: p.id, model: "" });
+                      save.reset();
                     }}
                   >
                     {t("modelHub.noModels")}
@@ -339,22 +300,35 @@ export function ModelPickerContent({
           }}
           onProvider={(id) => {
             const next = query.data?.providers.find((item) => item.id === id);
-            setProvider(id);
-            if (
+            const replaceModel =
               id.startsWith("@group:") ||
               provider.startsWith("@group:") ||
-              !next?.models.includes(model)
-            )
-              setModel(next?.models[0] ?? "");
+              !next?.models.includes(model);
+            setDraft({
+              providerId: id,
+              model: replaceModel ? (next?.models[0] ?? "") : model,
+            });
             save.reset();
           }}
           onModel={(next) => {
-            setModel(next);
+            setDraft({ providerId: provider, model: next });
             save.reset();
           }}
           onRefresh={() => {
             save.reset();
             void query.refetch();
+          }}
+          onBrowse={setBrowsing}
+          onRevert={() => {
+            if (
+              !query.data ||
+              writeLock.current ||
+              query.isFetching ||
+              query.isError
+            )
+              return;
+            setDraft(undefined);
+            save.reset();
           }}
           onApply={() => apply()}
           canApply={canApply}
@@ -411,14 +385,7 @@ export function ModelPickerContent({
             className={`${fieldClass} h-9 min-w-0 flex-1`}
             value={app}
             disabled={save.isPending || fixedClient}
-            onChange={(e) => {
-              setProvider("");
-              setModel("");
-              setSearch("");
-              save.reset();
-              setApp(e.target.value as ProxyAppId);
-              onClientChange?.(e.target.value as ProxyAppId);
-            }}
+            onChange={(e) => changeClient(e.target.value as ProxyAppId)}
           >
             {PROXY_APP_IDS.map((id) => (
               <option key={id} value={id}>
@@ -471,13 +438,13 @@ export function ModelPickerContent({
                   const next = query.data?.providers.find(
                     (p) => p.id === e.target.value,
                   );
-                  setProvider(e.target.value);
-                  if (
+                  const replaceModel =
                     e.target.value.startsWith("@group:") ||
-                    provider.startsWith("@group:")
-                  ) {
-                    setModel(next?.models[0] ?? "");
-                  }
+                    provider.startsWith("@group:");
+                  setDraft({
+                    providerId: e.target.value,
+                    model: replaceModel ? (next?.models[0] ?? "") : model,
+                  });
                   save.reset();
                 }}
               >
@@ -496,7 +463,7 @@ export function ModelPickerContent({
                 value={model}
                 maxLength={256}
                 onChange={(e) => {
-                  setModel(e.target.value);
+                  setDraft({ providerId: provider, model: e.target.value });
                   save.reset();
                 }}
                 placeholder="provider-model-id"

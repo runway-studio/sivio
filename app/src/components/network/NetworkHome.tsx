@@ -260,9 +260,11 @@ function Connectivity({
 
 export function NetworkHome({
   onManageProviders,
+  onOutboundSettings,
   snapshot,
   onNavigate,
 }: {
+  onOutboundSettings?: () => void;
   onManageProviders?: (app: AppId) => void;
   snapshot: NetworkSnapshot;
   onNavigate: (tab: NetworkTab) => void;
@@ -692,7 +694,11 @@ export function NetworkHome({
         )}
         {shown.includes("mode") && (
           <Card title={titles.mode} icon={Layers}>
-            <div className="flex gap-2">
+            <div
+              className="sivio-segments"
+              role="group"
+              aria-label={titles.mode}
+            >
               {(
                 [
                   ["rule", tr("规则", "Rule")],
@@ -703,10 +709,12 @@ export function NetworkHome({
                 <Button
                   key={mode}
                   className="min-w-0 flex-1"
-                  variant={settings.mode === mode ? "default" : "outline"}
+                  variant="ghost"
                   aria-pressed={settings.mode === mode}
                   disabled={busy}
-                  onClick={() => save({ mode })}
+                  onClick={() => {
+                    if (mode !== settings.mode) save({ mode });
+                  }}
                 >
                   {settings.mode === mode && (
                     <Check size={13} className="mr-1" />
@@ -942,7 +950,7 @@ export function NetworkHome({
       </div>
       <WorkspaceReadinessDetails
         onManageProviders={onManageProviders}
-        onManageNetwork={() => onNavigate("设置")}
+        onManageNetwork={onOutboundSettings ?? (() => onNavigate("设置"))}
       />
     </div>
   );

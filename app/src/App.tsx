@@ -14,7 +14,6 @@ import type { Domain, NetworkTab } from "@/lib/navigation";
 import { useDesktopPreferences } from "@/lib/desktopPreferences";
 import { Overview } from "@/components/overview/Overview";
 import { refreshNodeSelection } from "@/components/network/nodeSelectionQueries";
-import { NetworkWorkspace } from "@/components/network/NetworkWorkspace";
 import {
   useCallback,
   useEffect,
@@ -43,6 +42,8 @@ import {
   providersQueryOptions,
   proxyKeys,
   useProvidersQuery,
+  useProxyRunningQuery,
+  useProxyTakeoverStatus,
   useSettingsQuery,
 } from "@/lib/query";
 import {
@@ -58,7 +59,6 @@ import { openclawKeys, useOpenClawHealth } from "@/hooks/useOpenClaw";
 import { hermesKeys, useOpenHermesWebUI } from "@/hooks/useHermes";
 import { hermesApi } from "@/lib/api/hermes";
 import type { ProviderEditorSave } from "@/lib/api/providers";
-import { useProxyStatus } from "@/hooks/useProxyStatus";
 import { useUsageCacheBridge } from "@/hooks/useUsageCacheBridge";
 import {
   useTrayAppPageSeen,
@@ -94,39 +94,27 @@ import { WindowControls } from "@/components/shell/WindowControls";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
 import { ProfileSwitcher } from "@/components/profiles/ProfileSwitcher";
 import { ProviderList } from "@/components/providers/ProviderList";
-import { AddProviderDialog } from "@/components/providers/AddProviderDialog";
 import {
   hasOpencodeDefinition,
   isNativeOpencodeConfig,
 } from "@/components/providers/forms/helpers/opencodeFormUtils";
-import { EditProviderDialog } from "@/components/providers/EditProviderDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   discardUnsavedChanges,
   hasUnsavedChanges,
   hasPendingMutation,
 } from "@/lib/unsavedChanges";
-import { SettingsPage } from "@/components/settings/SettingsPage";
-import { AuthCenterPanel } from "@/components/settings/AuthCenterPanel";
-import { AppsPage } from "@/components/apps/AppsPage";
 import {
   checkToolUpdatesInBackground,
   useToolUpdatesAvailable,
 } from "@/components/apps/useToolManagement";
-import { UsagePage } from "@/components/usage/UsagePage";
 import { EnvWarningBanner } from "@/components/env/EnvWarningBanner";
-import { RoutingGroupsPage } from "@/components/models/RoutingGroupsPage";
 import { ModelConnectionsPage } from "@/components/models/ModelConnectionsPage";
-import { ModelHubPage } from "@/components/models/ModelHubPage";
 import { SwitchModePanel } from "@/components/providers/mode/SwitchModePanel";
 import { DesktopAccessBar } from "@/components/providers/mode/DesktopAccessBar";
 import { proxyApi } from "@/lib/api/proxy";
 import type { AppMode, StartupAttachFailure } from "@/types/proxy";
-import UsageScriptModal from "@/components/UsageScriptModal";
-import UnifiedMcpPanel from "@/components/mcp/UnifiedMcpPanel";
-import PromptPanel from "@/components/prompts/PromptPanel";
 import { PROMPT_APP_IDS } from "@/lib/query/prompts";
-import UnifiedSkillsPanel from "@/components/skills/UnifiedSkillsPanel";
 import { DeepLinkImportDialog } from "@/components/DeepLinkImportDialog";
 import {
   CommandPalette,
@@ -147,14 +135,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SessionManagerPage } from "@/components/sessions/SessionManagerPage";
 import {
   useDisableCurrentOmo,
   useDisableCurrentOmoSlim,
 } from "@/lib/query/omo";
 import { invalidatePiProviderCaches, usePiCurrentState } from "@/lib/query/pi";
-import WorkspaceFilesPanel from "@/components/workspace/WorkspaceFilesPanel";
-import EnvPanel from "@/components/openclaw/EnvPanel";
 import ToolsPanel from "@/components/openclaw/ToolsPanel";
 import AgentsDefaultsPanel from "@/components/openclaw/AgentsDefaultsPanel";
 import OpenClawHealthBanner from "@/components/openclaw/OpenClawHealthBanner";
@@ -166,6 +151,69 @@ import {
   DEFAULT_VISIBLE_APPS,
   isProxyAppId,
 } from "@/config/appConfig";
+import { lazyView } from "@/components/shell/lazyView";
+
+const NetworkWorkspace = lazyView(
+  async () =>
+    (await import("@/components/network/NetworkWorkspace")).NetworkWorkspace,
+);
+const UsagePage = lazyView(
+  async () => (await import("@/components/usage/UsagePage")).UsagePage,
+);
+const SessionManagerPage = lazyView(
+  async () =>
+    (await import("@/components/sessions/SessionManagerPage"))
+      .SessionManagerPage,
+);
+const SettingsPage = lazyView(
+  async () => (await import("@/components/settings/SettingsPage")).SettingsPage,
+);
+const AppsPage = lazyView(
+  async () => (await import("@/components/apps/AppsPage")).AppsPage,
+);
+const AuthCenterPanel = lazyView(
+  async () =>
+    (await import("@/components/settings/AuthCenterPanel")).AuthCenterPanel,
+);
+const RoutingGroupsPage = lazyView(
+  async () =>
+    (await import("@/components/models/RoutingGroupsPage")).RoutingGroupsPage,
+);
+const ModelHubPage = lazyView(
+  async () => (await import("@/components/models/ModelHubPage")).ModelHubPage,
+);
+const UnifiedMcpPanel = lazyView(
+  async () => (await import("@/components/mcp/UnifiedMcpPanel")).default,
+);
+const PromptPanel = lazyView(
+  async () => (await import("@/components/prompts/PromptPanel")).default,
+);
+const UnifiedSkillsPanel = lazyView(
+  async () => (await import("@/components/skills/UnifiedSkillsPanel")).default,
+);
+const WorkspaceFilesPanel = lazyView(
+  async () =>
+    (await import("@/components/workspace/WorkspaceFilesPanel")).default,
+);
+const EnvPanel = lazyView(
+  async () => (await import("@/components/openclaw/EnvPanel")).default,
+);
+const AddProviderDialog = lazyView(
+  async () =>
+    (await import("@/components/providers/AddProviderDialog"))
+      .AddProviderDialog,
+  ({ open, onOpenChange }) => ({ open, onClose: () => onOpenChange(false) }),
+);
+const EditProviderDialog = lazyView(
+  async () =>
+    (await import("@/components/providers/EditProviderDialog"))
+      .EditProviderDialog,
+  ({ open, onOpenChange }) => ({ open, onClose: () => onOpenChange(false) }),
+);
+const UsageScriptModal = lazyView(
+  async () => (await import("@/components/UsageScriptModal")).default,
+  ({ isOpen, onClose }) => ({ open: isOpen, onClose }),
+);
 
 interface SyncStatusUpdatedPayload {
   source?: string;
@@ -258,6 +306,7 @@ function App() {
   const [commandTarget, setCommandTarget] = useState<CommandTarget | null>(
     null,
   );
+  const [modelCommandId, setModelCommandId] = useState(0);
   useEffect(() => {
     setCommandTarget((target) => {
       const destination =
@@ -316,7 +365,11 @@ function App() {
     providersPrefetchedRef.current = true;
     for (const app of APP_IDS) {
       if (app !== activeApp && visibleApps[app]) {
-        void queryClient.prefetchQuery(providersQueryOptions(app));
+        // The overview and sidebar may have just fetched the same list.
+        void queryClient.prefetchQuery({
+          ...providersQueryOptions(app),
+          staleTime: 5000,
+        });
       }
     }
   }, [settingsData, visibleApps, activeApp, queryClient]);
@@ -383,7 +436,8 @@ function App() {
     currentView === "providers",
   );
 
-  const { isRunning: isProxyRunning, takeoverStatus } = useProxyStatus();
+  const { data: isProxyRunning = false } = useProxyRunningQuery();
+  const { data: takeoverStatus } = useProxyTakeoverStatus(false);
   const proxyAppId = isProxyAppId(activeApp) ? activeApp : null;
   // 换了应用、新面板还没报上来时为 undefined：表单按应用实际生效的模式
   const currentModeView =
@@ -1633,6 +1687,7 @@ function App() {
         return (
           <Overview
             onOpen={openPage}
+            onOutboundSettings={() => openSettings("routing")}
             onNetworkSettings={() =>
               requestNetworkLeave(() => {
                 openPage("network");
@@ -1656,8 +1711,9 @@ function App() {
         return (
           <NetworkWorkspace
             onManageProviders={selectApp}
+            onOutboundSettings={() => openSettings("routing")}
             commandSearch={
-              commandTarget?.kind === "node" ? commandTarget.name : undefined
+              commandTarget?.kind === "node" ? commandTarget : undefined
             }
             selectedTab={navigation.networkTab}
             onTabChange={setNetworkTab}
@@ -1679,9 +1735,10 @@ function App() {
       case "routeDecisions":
         return (
           <ModelHubPage
+            key={modelCommandId}
             view={currentView}
             preferActiveApp={modelPickerFromOverview}
-            onManageNetwork={() => openSettings("network")}
+            onManageNetwork={() => openSettings("routing")}
             commandSelection={
               commandTarget?.kind === "model" ? commandTarget : undefined
             }
@@ -1834,7 +1891,11 @@ function App() {
               }
               domain={navigation.domain}
               networkTab={navigation.networkTab}
-              onSelectNetworkTab={(tab) => networkNavigation.current?.(tab)}
+              onSelectNetworkTab={(tab) => {
+                if (networkNavigation.current) networkNavigation.current(tab);
+                // The network page may still be loading on the first visit.
+                else requestNetworkLeave(() => setNetworkTab(tab));
+              }}
               onSelectDomain={openDomain}
               activeApp={activeApp}
               view={currentView}
@@ -1855,20 +1916,30 @@ function App() {
             <>
               <CommandPalette
                 isBusy={navigationBusy}
-                onSelect={(target) =>
+                onSelect={(target) => {
+                  // The page handler already guards navigation and ignores a
+                  // re-selection of the current page without discarding drafts.
+                  if (target.kind === "page")
+                    return openPageFromNav(target.page);
                   requestNetworkLeave(() => {
-                    setCommandTarget(target);
+                    setCommandTarget({ ...target });
                     if (target.kind === "app") selectApp(target.app);
                     else if (target.kind === "model") {
+                      // A confirmed repeat of the same model command must
+                      // replace the previous draft, even if its IDs match.
+                      setModelCommandId((id) => id + 1);
                       setActiveApp(target.app);
                       openPage("modelPicker");
                     } else if (target.kind === "node") {
-                      openPage("network");
-                      setNetworkTab("节点");
+                      if (networkNavigation.current)
+                        networkNavigation.current("节点");
+                      else {
+                        openPage("network");
+                        setNetworkTab("节点");
+                      }
                     } else if (target.kind === "session") openPage("sessions");
-                    else openPageFromNav(target.page);
-                  })
-                }
+                  });
+                }}
               />
 
               <span {...DRAG_REGION_ATTR}>
