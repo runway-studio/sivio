@@ -39,6 +39,7 @@ mod mcode_config;
 mod mcp;
 pub mod mode;
 mod model_capabilities;
+mod model_clients;
 mod openclaw_config;
 mod opencode_config;
 mod panic_hook;
@@ -1764,6 +1765,9 @@ pub fn run() {
             commands::get_model_stats,
             commands::get_routing_groups,
             commands::update_routing_group,
+            model_clients::read_client_connections,
+            model_clients::edit_client_connection,
+            model_clients::launch_client_connection,
             commands::get_model_picker_catalog,
             commands::get_workspace_readiness,
             commands::start_client_diagnostic,

@@ -1908,9 +1908,48 @@ describe("AppsPage concurrent CLI upgrades", () => {
 });
 
 describe("AppsPage visibility column", () => {
-  it("renders the sidebar visibility switches small with the action color", async () => {
+  beforeEach(() => {
     vi.resetModules();
+    mocks.getToolVersions.mockResolvedValue([]);
+    mocks.listToolInstallations.mockResolvedValue([]);
+  });
+
+  it("keeps model-only clients manageable when hidden and out of tool upgrades", async () => {
+    const { AppsPage } = await import("@/components/apps/AppsPage");
+    const { MODEL_CLIENT_IDS, MODEL_CLIENTS } = await import(
+      "@/components/models/modelClients"
+    );
+    const onSelectClient = vi.fn();
+    mountApps(() => <AppsPage onSelectClient={onSelectClient} />);
+    await screen.findByRole("button", { name: "appsPage.checkUpdates" });
+    const section = within(screen.getByRole("region", { name: "模型连接" }));
+    expect(section.getAllByRole("switch")).toHaveLength(6);
+    for (const client of MODEL_CLIENT_IDS) {
+      const name = MODEL_CLIENTS[client].name;
+      const row = within(section.getByText(name).closest("li")!);
+      const show = row.getByRole("switch");
+      expect(show).toBeChecked();
+      expect(show).toHaveAttribute("data-size", "sm");
+      fireEvent.click(show);
+      expect(show).not.toBeChecked();
+      expect(onSelectClient).not.toHaveBeenCalled();
+      fireEvent.click(row.getByRole("button", { name: `管理 ${name} 的连接` }));
+      expect(onSelectClient).toHaveBeenCalledWith(client);
+      onSelectClient.mockClear();
+      fireEvent.click(show);
+      expect(show).toBeChecked();
+    }
+    expect(mocks.runToolLifecycleAction).not.toHaveBeenCalled();
+    const probed = [
+      ...mocks.getToolVersions.mock.calls,
+      ...mocks.listToolInstallations.mock.calls,
+    ].flatMap(([ids]) => ids);
+    for (const client of MODEL_CLIENT_IDS) expect(probed).not.toContain(client);
+  });
+
+  it("renders the sidebar visibility switches small with the action color", async () => {
     await renderApps();
+    expect(screen.queryByRole("region", { name: "模型连接" })).toBeNull();
     const switches = screen.getAllByRole("switch", {
       name: /appsPage\.showInSidebar/,
     });

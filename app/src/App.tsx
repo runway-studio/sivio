@@ -153,6 +153,16 @@ import {
 } from "@/config/appConfig";
 import { lazyView } from "@/components/shell/lazyView";
 
+import {
+  MODEL_CLIENTS,
+  lastModelClient,
+  type ModelClientId,
+} from "@/components/models/modelClients";
+
+const ClientConnections = lazyView(
+  async () =>
+    (await import("@/components/models/ClientConnections")).ClientConnections,
+);
 const NetworkWorkspace = lazyView(
   async () =>
     (await import("@/components/network/NetworkWorkspace")).NetworkWorkspace,
@@ -238,6 +248,8 @@ function App() {
   const { hasUpdate } = useUpdate();
 
   const [activeApp, setActiveApp] = useState<AppId>(getInitialApp);
+  const [modelClient, setModelClient] =
+    useState<ModelClientId>(lastModelClient);
   const [modelPickerFromOverview, setModelPickerFromOverview] = useState(false);
   const sharedFeatureApp = sharedFeatureAppOf(activeApp);
   const {
@@ -882,6 +894,24 @@ function App() {
     if (navigationBusy()) return;
     if (confirmLeave(exitSettings)) return;
     setCurrentView(settingsReturnViewRef.current);
+  };
+
+  const selectClient = (id: ModelClientId) => {
+    if (
+      navigationBusy() ||
+      (currentViewRef.current === "clientModels" && id === modelClient)
+    )
+      return;
+    if (confirmLeave(() => selectClient(id))) return;
+    navigationTouched.current = true;
+    closeProviderPanels();
+    setModelClient(id);
+    try {
+      localStorage.setItem("sivio.last-model-client", id);
+    } catch {
+      /* In-memory selection still works. */
+    }
+    setCurrentView("clientModels");
   };
 
   const selectApp = (app: AppId) => {
@@ -1686,6 +1716,7 @@ function App() {
       case "overview":
         return (
           <Overview
+            onSelectClient={selectClient}
             onOpen={openPage}
             onOutboundSettings={() => openSettings("routing")}
             onNetworkSettings={() =>
@@ -1723,6 +1754,8 @@ function App() {
         );
       case "routingGroups":
         return <RoutingGroupsPage onBusyChange={setModelSelectionBusy} />;
+      case "clientModels":
+        return <ClientConnections client={modelClient} key={modelClient} />;
       case "modelConnections":
         return (
           <ModelConnectionsPage
@@ -1853,7 +1886,7 @@ function App() {
           />
         );
       case "apps":
-        return <AppsPage />;
+        return <AppsPage onSelectClient={selectClient} />;
       default:
         return null;
     }
@@ -1902,6 +1935,8 @@ function App() {
               visibleApps={visibleApps}
               settingsSection={settingsSection}
               onSelectApp={selectApp}
+              modelClient={modelClient}
+              onSelectClient={selectClient}
               onSelectPage={openPageFromNav}
               onSelectSettingsSection={(section) => {
                 openSettings(section);
@@ -1919,6 +1954,8 @@ function App() {
                 onSelect={(target) => {
                   // The page handler already guards navigation and ignores a
                   // re-selection of the current page without discarding drafts.
+                  if (target.kind === "client")
+                    return selectClient(target.client);
                   if (target.kind === "page")
                     return openPageFromNav(target.page);
                   requestNetworkLeave(() => {
@@ -1965,15 +2002,17 @@ function App() {
                   ? t(`settings.sections.${settingsSection}`)
                   : currentView === "network"
                     ? networkText(navigation.networkTab)
-                    : isAppPage(currentView)
-                      ? APP_DISPLAY_NAME[activeApp]
-                      : currentView === "overview"
-                        ? i18n.language.startsWith("zh")
-                          ? "工作台"
-                          : "Workspace"
-                        : t(
-                            `nav.${currentView === "skillsDiscovery" ? "skills" : currentView}`,
-                          )}
+                    : currentView === "clientModels"
+                      ? MODEL_CLIENTS[modelClient].name
+                      : isAppPage(currentView)
+                        ? APP_DISPLAY_NAME[activeApp]
+                        : currentView === "overview"
+                          ? i18n.language.startsWith("zh")
+                            ? "工作台"
+                            : "Workspace"
+                          : t(
+                              `nav.${currentView === "skillsDiscovery" ? "skills" : currentView}`,
+                            )}
               </span>
             </>
           }

@@ -1,3 +1,4 @@
+import { ModelClientGlyph } from "@/components/models/modelClients";
 import {
   useEffect,
   useMemo,
@@ -308,7 +309,9 @@ function CommandSearch({
                     }}
                   >
                     <span className="sivio-command-glyph" aria-hidden>
-                      {key === "clients" && target.kind === "app" ? (
+                      {target.kind === "client" ? (
+                        <ModelClientGlyph client={target.client} />
+                      ) : key === "clients" && target.kind === "app" ? (
                         <AppGlyph app={target.app} />
                       ) : (
                         <Icon />

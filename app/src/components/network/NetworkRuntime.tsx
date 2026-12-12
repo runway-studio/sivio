@@ -1,4 +1,10 @@
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Play, Square } from "lucide-react";
@@ -8,6 +14,7 @@ import { useTauriEvent } from "@/hooks/useTauriEvent";
 import { hasPendingMutation } from "@/lib/unsavedChanges";
 import { useNetworkText } from "./networkText";
 import type { NetworkSnapshot } from "./networkTypes";
+import { nodeListKey } from "./nodeSelectionQueries";
 
 function useRuntime(active: boolean, inShell: boolean) {
   const client = useQueryClient();
@@ -24,6 +31,27 @@ function useRuntime(active: boolean, inShell: boolean) {
     // Do not repeatedly reopen an OS authorization dialog after a failed read.
     refetchInterval: (query) => (query.state.status === "error" ? false : 2000),
   });
+  // A batch of successful startup restores bumps the epoch. Reuse the
+  // current snapshot poll and coalesce with an in-flight manual refresh.
+  const generation = snapshot.data?.runtime.generation;
+  const epoch = snapshot.data?.runtime.selectionEpoch;
+  const observed = useRef({ generation, epoch });
+  useEffect(() => {
+    const prev = observed.current;
+    observed.current = { generation, epoch };
+    if (
+      generation !== undefined &&
+      generation === prev.generation &&
+      epoch !== undefined &&
+      prev.epoch !== undefined &&
+      epoch !== prev.epoch
+    ) {
+      void client.invalidateQueries(
+        { queryKey: nodeListKey(generation), exact: true },
+        { cancelRefetch: false },
+      );
+    }
+  }, [client, generation, epoch]);
   useTauriEvent("network-runtime-changed", () => {
     void client.invalidateQueries({ queryKey: ["network"] });
   });

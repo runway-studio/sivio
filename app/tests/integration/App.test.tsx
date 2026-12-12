@@ -212,7 +212,12 @@ const renderApp = (AppComponent: ComponentType) => {
 describe("App integration with MSW", () => {
   // Preload the application graph outside individual interaction timeouts.
   beforeAll(async () => {
-    await import("@/App");
+    await Promise.all([
+      import("@/App"),
+      import("@/components/network/NetworkWorkspace"),
+      import("@/components/models/ModelHubPage"),
+      import("@/components/models/ClientConnections"),
+    ]);
   });
   beforeEach(async () => {
     (await import("@/hooks/useViewMemory")).clearViewMemory();
@@ -403,6 +408,67 @@ describe("App integration with MSW", () => {
         name: "Codex",
       }),
     ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens DeepSeek Harness from search and protects edits when changing clients", async () => {
+    const reads: string[] = [];
+    server.use(
+      http.post(
+        "http://tauri.local/read_client_connections",
+        async ({ request }) => {
+          const args = (await request.json()) as { client: string };
+          reads.push(args.client);
+          return HttpResponse.json({
+            location: "~/config",
+            exists: false,
+            revision: "r1",
+            connections: [],
+          });
+        },
+      ),
+    );
+    const { default: App } = await import("@/App");
+    renderApp(App);
+    await screen.findByTestId("provider-list");
+    for (const label of [
+      "DeepSeek Harness",
+      "Kimi Code",
+      "Antigravity",
+      "Oh My Pi",
+      "Copilot CLI",
+      "WorkBuddy",
+    ]) {
+      expect(sidebarApp(label)).toBeInTheDocument();
+    }
+    expect(reads).toEqual([]);
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    fireEvent.change(
+      await screen.findByRole("combobox", { name: "搜索命令" }),
+      { target: { value: "dsh" } },
+    );
+    fireEvent.click(
+      await screen.findByRole("option", { name: /DeepSeek Harness/ }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "添加第一个连接" }),
+    );
+    expect(sidebarApp("DeepSeek Harness")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const provider = screen.getByLabelText("供应商 ID");
+    fireEvent.change(provider, { target: { value: "my-provider" } });
+    fireEvent.click(sidebarApp("DeepSeek Harness"));
+    expect(screen.queryByText("cancel-delete")).not.toBeInTheDocument();
+    fireEvent.click(sidebarApp("Kimi Code"));
+    fireEvent.click(await screen.findByText("cancel-delete"));
+    expect(provider).toHaveValue("my-provider");
+    expect(reads).toEqual(["dsh"]);
+    fireEvent.click(sidebarApp("Kimi Code"));
+    fireEvent.click(await screen.findByText("confirm-delete"));
+    await waitFor(() => expect(reads).toEqual(["dsh", "kimi"]));
+    expect(sidebarApp("Kimi Code")).toHaveAttribute("aria-current", "page");
+    expect(provider).not.toBeInTheDocument();
   });
 
   it("reapplies a repeated model command only after confirming draft discard", async () => {

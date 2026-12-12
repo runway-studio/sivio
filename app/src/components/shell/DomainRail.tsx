@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Globe, Layers, LayoutGrid } from "lucide-react";
 import type { Domain } from "@/lib/navigation";
-import { cn } from "@/lib/utils";
 import logo from "@/assets/icons/logo.svg";
 import { HoverTip } from "@/components/ui/hover-tip";
 
@@ -29,7 +28,7 @@ export function DomainRail({
         alt="Sivio"
         title="Sivio — Your Shortcut to AI"
         draggable={false}
-        className="mb-4 mt-3 h-7 w-7"
+        className="my-3.5 h-6 w-6"
       />
       <div className="flex w-full flex-col gap-1">
         {items.map(({ id, label, Icon }) => (
@@ -39,14 +38,14 @@ export function DomainRail({
               aria-label={label}
               aria-current={domain === id ? "page" : undefined}
               onClick={() => onSelect(id)}
-              className={cn(
-                "relative flex h-10 w-full items-center justify-center rounded-lg border border-transparent text-fg-2 transition-colors hover:bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary",
-                domain === id &&
-                  "border-primary/20 bg-selected font-medium text-primary hover:bg-selected",
-              )}
+              className="flex h-10 w-full items-center justify-center rounded-xl"
             >
-              <Icon className="h-5 w-5" aria-hidden />
-              <span className="sr-only">{label}</span>
+              <span
+                className="sivio-domain-icon grid h-8 w-8 place-items-center rounded-[10px] transition-colors"
+                aria-hidden
+              >
+                <Icon size={18} />
+              </span>
             </button>
           </HoverTip>
         ))}

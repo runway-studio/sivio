@@ -18,6 +18,7 @@ export type GlobalPage =
   | "overview"
   | "network"
   | "modelConnections"
+  | "clientModels"
   | "modelPicker"
   | "routingGroups"
   | "routeDecisions"
@@ -60,6 +61,7 @@ const GLOBAL_PAGES: GlobalPage[] = [
   "overview",
   "network",
   "modelConnections",
+  "clientModels",
   "modelPicker",
   "routingGroups",
   "routeDecisions",

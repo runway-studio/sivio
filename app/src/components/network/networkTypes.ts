@@ -53,6 +53,13 @@ export type Profile = {
   usage?: string;
   lastError?: string;
 };
+export type SelectionIssue =
+  | "groupMissing"
+  | "nodeMissing"
+  | "automatic"
+  | "readFailed"
+  | "applyFailed"
+  | "available";
 export type NetworkSnapshot = {
   settingsRevision: string;
   helperCompatible: boolean;
@@ -73,6 +80,7 @@ export type NetworkSnapshot = {
     proxyGuardWaitingForNetwork?: boolean;
     proxyGuardInspectionUnavailable?: boolean;
     selectionEpoch?: number;
+    selectionIssues?: Record<string, SelectionIssue>;
     recoveryRequired?: boolean;
     recoveryStatus?: "idle" | "retrying" | "waiting_for_network";
     port: number | null;

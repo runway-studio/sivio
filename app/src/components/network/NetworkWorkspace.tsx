@@ -12,6 +12,7 @@ import { useContext } from "react";
 import type {
   Settings,
   Profile,
+  SelectionIssue,
   NetworkSnapshot as Snapshot,
 } from "./networkTypes";
 export type { Settings, NetworkSnapshot } from "./networkTypes";
@@ -101,6 +102,43 @@ function Empty({ children }: { children: React.ReactNode }) {
     <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
       {children}
     </div>
+  );
+}
+const selectionIssueText: Record<SelectionIssue, string> = {
+  groupMissing: "当前配置中没有此分组",
+  nodeMissing: "原节点不在当前分组中",
+  automatic: "此分组由内核自动分配节点",
+  readFailed: "暂时无法读取分组",
+  applyFailed: "未能应用原选择，请手动重试",
+  available: "原节点已可用，可手动选择",
+};
+function SelectionNotice({
+  issues,
+}: {
+  issues: Record<string, SelectionIssue>;
+}) {
+  const tr = useNetworkText();
+  const entries = Object.entries(issues);
+  if (!entries.length) return null;
+  return (
+    <details className="mb-3 rounded-xl border bg-muted/30 px-3 py-2 text-sm">
+      <summary className="cursor-pointer rounded-md font-medium focus-visible:outline-ring">
+        {tr("未恢复的节点选择")} · {entries.length}
+      </summary>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {tr("已保留原选择。你可以在下方重新选择节点，或等订阅更新后再查看。")}
+      </p>
+      <ul className="mt-2 max-h-48 divide-y overflow-y-auto text-xs">
+        {entries.map(([group, reason]) => (
+          <li key={group} className="flex flex-wrap gap-x-3 gap-y-1 py-2">
+            <bdi className="break-all font-medium">{group}</bdi>
+            <span className="text-muted-foreground">
+              {tr(selectionIssueText[reason])}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 function NetworkWorkspaceContent({
@@ -1328,6 +1366,15 @@ function NetworkWorkspaceContent({
                     {tr("启动网络后查看")}
                     {tr(tab)}
                   </Empty>
+                )}
+              {running &&
+                tab === "节点" &&
+                !snapshot.isError &&
+                data.runtime.selectionIssues && (
+                  <SelectionNotice
+                    key={data.runtime.generation}
+                    issues={data.runtime.selectionIssues}
+                  />
                 )}
               {running && tab === "节点" && (
                 <NetworkNodesPanel

@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -9,6 +10,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { Overview } from "@/components/overview/Overview";
+import {
+  MODEL_CLIENT_IDS,
+  MODEL_CLIENTS,
+  setModelClientVisible,
+  type ModelClientId,
+} from "@/components/models/modelClients";
 import { defaultDesktopPreferences } from "@/lib/desktopPreferencesModel";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 beforeEach(() => {
@@ -58,7 +65,7 @@ beforeEach(() => {
       return {};
     });
 });
-function mount() {
+function mount(onSelectClient?: (client: ModelClientId) => void) {
   const onModel = vi.fn();
   const view = render(
     <QueryClientProvider
@@ -66,11 +73,50 @@ function mount() {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <Overview onOpen={vi.fn()} onApp={vi.fn()} onModel={onModel} />
+      <Overview
+        onOpen={vi.fn()}
+        onApp={vi.fn()}
+        onModel={onModel}
+        onSelectClient={onSelectClient}
+      />
     </QueryClientProvider>,
   );
   return { ...view, onModel };
 }
+it("lists visible model clients on expansion without querying their configuration", async () => {
+  const select = vi.fn();
+  const view = mount(select);
+  await screen.findAllByText("Provider · m1");
+  expect(view.container.querySelectorAll(".workspace-client")).toHaveLength(4);
+  fireEvent.click(screen.getByRole("button", { name: "展开其余 12 个工具" }));
+  expect(view.container.querySelectorAll(".workspace-client")).toHaveLength(16);
+  for (const client of MODEL_CLIENT_IDS) {
+    const { name } = MODEL_CLIENTS[client];
+    const manage = screen.getByRole("button", { name: `管理 ${name} 的连接` });
+    const row = within(manage.closest(".workspace-client") as HTMLElement);
+    expect(row.getByText(name)).toBeVisible();
+    expect(row.queryByRole("status")).toBeNull();
+    expect(row.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(manage);
+    expect(select).toHaveBeenLastCalledWith(client);
+  }
+  try {
+    act(() => setModelClientVisible("kimi", false));
+    expect(screen.queryByText("Kimi Code")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "收起工具列表" }));
+    expect(
+      screen.getByRole("button", { name: "展开其余 11 个工具" }),
+    ).toBeEnabled();
+  } finally {
+    act(() => setModelClientVisible("kimi", true));
+  }
+  expect(
+    vi
+      .mocked(invoke)
+      .mock.calls.some(([key]) => key.includes("client_connection")),
+  ).toBe(false);
+});
+
 it("retains all configured tools behind expansion and routes the selected client to model selection", async () => {
   const view = mount();
   await screen.findAllByText("Provider · m1");

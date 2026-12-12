@@ -476,5 +476,13 @@
       "url-password"
     ],
     "reason": "Unchanged example.com URL-redaction negative tests use synthetic user:secret and user:pass values; only network exit locking changed in this revision. Exact digest; no production credential."
+  },
+  {
+    "path": "app/src-tauri/src/lib.rs",
+    "sha256": "c4988db99ebb2f50bc4a8255d50279aaa839534773ebde4772eeb2946fdbc3ed",
+    "rules": [
+      "url-password"
+    ],
+    "reason": "The only changes register the model_clients module and three commands. Both example.com credential redaction tests are unchanged and contain synthetic values. Pinned to this file digest."
   }
 ]

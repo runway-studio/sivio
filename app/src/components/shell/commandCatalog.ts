@@ -1,3 +1,8 @@
+import {
+  MODEL_CLIENT_IDS,
+  MODEL_CLIENTS,
+  type ModelClientId,
+} from "@/components/models/modelClients";
 import { useMemo } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import {
@@ -30,6 +35,7 @@ import { APP_DISPLAY_NAME } from "./AppGlyph";
 
 export type CommandTarget =
   | { kind: "app"; app: AppId }
+  | { kind: "client"; client: ModelClientId }
   | { kind: "page"; page: GlobalPage | "settings" }
   | { kind: "model"; app: AppId; providerId: string; model: string }
   | { kind: "node"; name: string }
@@ -116,14 +122,25 @@ const pages: [GlobalPage | "settings", string, string, LucideIcon, string?][] =
     ["settings", "设置", "Settings", Settings, "偏好 preferences"],
   ];
 
-const clients = APP_IDS.map((app) =>
-  index("clients", {
-    id: `app:${app}`,
-    label: APP_DISPLAY_NAME[app],
-    keywords: app,
-    target: { kind: "app", app },
-  }),
-);
+const clients = [
+  ...APP_IDS.map((app) =>
+    index("clients", {
+      id: `app:${app}`,
+      label: APP_DISPLAY_NAME[app],
+      keywords: app,
+      target: { kind: "app", app },
+    }),
+  ),
+  ...MODEL_CLIENT_IDS.map((client) =>
+    index("clients", {
+      id: "client:" + client,
+      label: MODEL_CLIENTS[client].name,
+      keywords:
+        client + " " + (client === "dsh" ? "深度求索 deepseek harness" : ""),
+      target: { kind: "client", client },
+    }),
+  ),
+];
 
 // Some providers derive a title from the first user message. Drop additional
 // lines and redact before clipping: a credential may cross the display limit.

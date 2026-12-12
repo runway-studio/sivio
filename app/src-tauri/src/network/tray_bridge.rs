@@ -66,7 +66,7 @@ pub(super) fn start(app: tauri::AppHandle, state: NetworkState) {
             let Ok(catalog) = read_catalog() else {
                 continue;
             };
-            let Ok(runtime) = state.runtime.try_lock() else {
+            let Ok(mut runtime) = state.runtime.try_lock() else {
                 continue;
             };
             let mut next = MenuSnapshot {
@@ -120,6 +120,7 @@ pub(super) fn start(app: tauri::AppHandle, state: NetworkState) {
                 .await
                 {
                     if let Some(proxies) = proxies["proxies"].as_object() {
+                        runtime.selection_restore.observe(proxies);
                         let mut groups = proxies
                             .iter()
                             .filter(|(_, item)| item["all"].is_array())
@@ -203,7 +204,7 @@ pub(crate) fn handle(app: &tauri::AppHandle, event: &str) -> bool {
                 Err(_) => Some("Network menu action failed; reopen the menu or review the network workspace".into()),
             },
         );
-        let _ = app.emit("network-state-changed", ());
+        let _ = app.emit("network-runtime-changed", ());
     });
     true
 }

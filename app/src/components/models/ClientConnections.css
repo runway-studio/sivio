@@ -1,0 +1,25 @@
+.client-connections {
+  background: var(--workspace-canvas);
+  padding: 20px 24px 28px;
+}
+@media (max-width: 1040px) {
+  .client-connections {
+    padding: 16px;
+  }
+}
+.client-connections .client-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+}
+.client-fields > label {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+}
+.client-fields :is(input, select, textarea) {
+  width: 100%;
+  min-height: 36px;
+}
+.client-fields textarea {
+  height: auto;
+}

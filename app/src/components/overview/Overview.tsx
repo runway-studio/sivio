@@ -24,6 +24,12 @@ import {
 import { providersQueryOptions } from "@/lib/query";
 import { hasPendingMutation } from "@/lib/unsavedChanges";
 import { modelHubApi } from "@/lib/api/model-hub";
+import {
+  MODEL_CLIENTS,
+  ModelClientGlyph,
+  useVisibleModelClients,
+  type ModelClientId,
+} from "@/components/models/modelClients";
 import { AppGlyph } from "@/components/shell/AppGlyph";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { Button } from "@/components/ui/button";
@@ -138,6 +144,7 @@ export function Overview({
   onOpen,
   onApp,
   onModel,
+  onSelectClient,
   visibleApps,
   onSetup,
   onNetworkSettings,
@@ -147,6 +154,7 @@ export function Overview({
   onOutboundSettings?: () => void;
   onNetworkSettings?: () => void;
   onModel?: (app: AppId) => void;
+  onSelectClient?: (id: ModelClientId) => void;
   onOpen: (page: GlobalPage) => void;
   onApp: (app: AppId) => void;
   visibleApps?: Partial<VisibleApps>;
@@ -196,10 +204,16 @@ export function Overview({
     refetchInterval: (query) => (query.state.status === "error" ? false : 5000),
   });
   const visibleClients = visibleClientIds(visibleApps);
+  const visibleModelClients = useVisibleModelClients();
+  const clientCount =
+    visibleClients.length + (onSelectClient ? visibleModelClients.length : 0);
   const [showAllClients, setShowAllClients] = useState(false);
   const clientsOnPage = showAllClients
     ? visibleClients
     : visibleClients.slice(0, 4);
+  const modelClientsOnPage = showAllClients
+    ? visibleModelClients
+    : visibleModelClients.slice(0, 4 - clientsOnPage.length);
   const snapshot = network.isError ? undefined : network.data;
   const running = snapshot?.runtime.phase === "running";
   const settings = snapshot?.catalog.settings;
@@ -409,7 +423,7 @@ export function Overview({
               </Button>
             </header>
             <div className="workspace-card">
-              {!visibleClients.length && (
+              {!clientCount && (
                 <p className="p-4 text-sm text-muted-foreground">
                   {tr(
                     "尚未选择常用工具，请通过安装与管理添加。",
@@ -426,7 +440,32 @@ export function Overview({
                   onDiagnose={diagnose}
                 />
               ))}
-              {visibleClients.length > 4 && (
+              {onSelectClient &&
+                modelClientsOnPage.map((client) => {
+                  const { name } = MODEL_CLIENTS[client];
+                  return (
+                    <div key={client} className="workspace-client">
+                      <div className="col-[1/-2] flex min-w-0 items-center gap-3">
+                        <ModelClientGlyph client={client} size={28} />
+                        <p className="truncate text-sm font-semibold">{name}</p>
+                      </div>
+                      <div className="workspace-client-action">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={tr(
+                            `管理 ${name} 的连接`,
+                            `Manage ${name} connections`,
+                          )}
+                          onClick={() => onSelectClient(client)}
+                        >
+                          {tr("管理连接", "Manage connections")}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              {clientCount > 4 && (
                 <button
                   className="workspace-client-more"
                   aria-expanded={showAllClients}
@@ -435,8 +474,8 @@ export function Overview({
                   {showAllClients
                     ? tr("收起工具列表", "Show fewer tools")
                     : tr(
-                        `展开其余 ${visibleClients.length - 4} 个工具`,
-                        `Show ${visibleClients.length - 4} more tools`,
+                        `展开其余 ${clientCount - 4} 个工具`,
+                        `Show ${clientCount - 4} more tools`,
                       )}
                   <ChevronDown
                     aria-hidden

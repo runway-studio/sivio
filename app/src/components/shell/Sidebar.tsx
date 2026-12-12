@@ -1,6 +1,18 @@
+import {
+  MODEL_CLIENTS,
+  ModelClientGlyph,
+  useVisibleModelClients,
+  type ModelClientId,
+} from "@/components/models/modelClients";
 import { visibleClientIds, clientCapabilityLabel } from "@/config/appConfig";
 import { NetworkControl } from "@/components/network/NetworkRuntime";
-import { createContext, useContext, useRef, type ComponentType } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  type ComponentType,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { getVersion } from "@tauri-apps/api/app";
@@ -66,6 +78,8 @@ interface SidebarProps {
   visibleApps: VisibleApps;
   settingsSection: SettingsSection;
   onSelectApp: (app: AppId) => void;
+  modelClient?: ModelClientId;
+  onSelectClient?: (client: ModelClientId) => void;
   onSelectPage: (page: GlobalPage | "settings") => void;
   onSelectSettingsSection: (section: SettingsSection) => void;
   onExitSettings: () => void;
@@ -323,6 +337,8 @@ function MainDirectory({
   view,
   visibleApps,
   onSelectApp,
+  modelClient,
+  onSelectClient,
   onSelectPage,
   appsUpdateAvailable = false,
 }: DirectoryProps) {
@@ -331,7 +347,28 @@ function MainDirectory({
   const { hasUpdate } = useUpdate();
   const { appStatus, todayCost, authNeedsAttention } = useSidebarStatus();
   const apps = visibleClientIds(visibleApps);
+  const clients = useVisibleModelClients();
   const onAppPage = isAppPage(view);
+  const directory = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scroll = directory.current;
+    if (!scroll) return;
+    const revealSelection = () => {
+      const button = scroll.querySelector<HTMLButtonElement>(
+        'button[aria-current="page"]',
+      );
+      if (!button) return;
+      const rect = button.getBoundingClientRect();
+      const container = scroll.getBoundingClientRect();
+      if (rect.top < container.top || rect.bottom > container.bottom)
+        button.scrollIntoView?.({ block: "center" });
+    };
+    revealSelection();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(revealSelection);
+    observer.observe(scroll);
+    return () => observer.disconnect();
+  }, [view, activeApp, modelClient, collapsed, apps.length, clients.length]);
 
   const todayLabel =
     todayCost > 0
@@ -369,6 +406,7 @@ function MainDirectory({
   return (
     <>
       <div
+        ref={directory}
         className={cn(
           "flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-2 pt-0.5",
           // 图标轨只有 72 宽，放不下滚动条
@@ -417,6 +455,11 @@ function MainDirectory({
         {!collapsed && (
           <p className="mb-2 px-4 text-caption text-fg-3">
             {t("nav.appsGroup")}
+            {onSelectClient && (
+              <span className="ms-2 tabular-nums">
+                {apps.length + clients.length}
+              </span>
+            )}
           </p>
         )}
         <div
@@ -434,6 +477,41 @@ function MainDirectory({
               onSelect={() => onSelectApp(app)}
             />
           ))}
+          {onSelectClient &&
+            clients.map((client) => {
+              const name = MODEL_CLIENTS[client].name;
+              const selected =
+                view === "clientModels" && modelClient === client;
+              const button = (
+                <button
+                  key={client}
+                  type="button"
+                  onClick={() => onSelectClient(client)}
+                  aria-label={name}
+                  aria-current={selected ? "page" : undefined}
+                  className={cn(
+                    "flex shrink-0 items-center rounded-control transition-colors hover:bg-subtle",
+                    collapsed
+                      ? "mx-auto h-8 w-12 justify-center"
+                      : "mx-2 h-7 min-w-0 gap-2 px-2 text-start",
+                    selected && "bg-selected font-medium hover:bg-selected",
+                  )}
+                >
+                  <ModelClientGlyph
+                    client={client}
+                    size={collapsed ? 20 : 16}
+                  />
+                  {!collapsed && <span className="truncate">{name}</span>}
+                </button>
+              );
+              return collapsed ? (
+                <HoverTip key={client} content={name} side="right">
+                  {button}
+                </HoverTip>
+              ) : (
+                button
+              );
+            })}
         </div>
       </div>
 

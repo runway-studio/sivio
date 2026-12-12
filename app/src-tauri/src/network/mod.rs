@@ -36,6 +36,7 @@ mod core_bundle;
 mod profile_documents;
 mod proxy_guard;
 pub(crate) mod repository;
+mod selection_restore;
 mod settings_update;
 mod service_setup;
 #[path = "../../../../native/runtime_sandbox.rs"]
@@ -213,6 +214,7 @@ struct Runtime {
     generation: u64,
     phase: String,
     error: Option<String>,
+    selection_restore: selection_restore::Restore,
     socket: PathBuf,
     port: Option<u16>,
     managed: bool,
@@ -236,6 +238,7 @@ impl Default for Runtime {
             generation: 0,
             phase: "stopped".into(),
             error: None,
+            selection_restore: Default::default(),
             socket: PathBuf::new(),
             port: None,
             managed: false,
@@ -938,6 +941,7 @@ async fn control_at(runtime: &ControlTarget, method: &str, path: &str, body: Opt
     }
 }
 async fn stop_inner(runtime: &mut Runtime) -> Result<()> {
+    runtime.selection_restore = Default::default();
     runtime.recovery_progress = lease::RecoveryProgress::Idle;
     if let Err(error) = stop_resources(runtime).await {
         runtime.phase = "failed".into();
@@ -1271,7 +1275,10 @@ async fn start_with_proxy_policy(app: &tauri::AppHandle, state: &NetworkState, c
                                 .await?,
                         );
                     }
-                    schedule_selection_restore(state.clone(), id.clone(), runtime.generation);
+                    runtime.selection_restore = selection_restore::Restore::new(catalog, id);
+                    if runtime.selection_restore.is_pending() {
+                        selection_restore::schedule(state.clone(), id.clone(), runtime.generation);
+                    }
                     return Ok(json!({"generation":runtime.generation,"managed":managed}));
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
@@ -1292,74 +1299,6 @@ async fn start_with_proxy_policy(app: &tauri::AppHandle, state: &NetworkState, c
         });
     }
     result
-}
-fn schedule_selection_restore(state: NetworkState, id: String, generation: u64) {
-    tauri::async_runtime::spawn(async move {
-        for attempt in 0..15 {
-            let Ok(catalog) = read_catalog() else { return };
-            let groups = catalog
-                .selections
-                .get(&id)
-                .map(|values| values.keys().cloned().collect::<Vec<_>>())
-                .unwrap_or_default();
-            let mut pending = 0;
-            for group in groups {
-                // Serialize each choice with manual selection, but yield the
-                // runtime lock between groups so lease renewal is not delayed.
-                let _write = state.write.lock().await;
-                if crate::update_install::installing() { return; }
-                let Ok(latest) = read_catalog() else { return };
-                let Some(node) = latest.selections.get(&id).and_then(|map| map.get(&group)) else {
-                    continue;
-                };
-                let runtime = state.runtime.lock().await;
-                if runtime.phase != "running"
-                    || runtime.generation != generation
-                    || runtime.active.as_deref() != Some(&id)
-                {
-                    return;
-                }
-                let path = format!(
-                    "/proxies/{}",
-                    group
-                        .as_bytes()
-                        .iter()
-                        .map(|byte| format!("%{byte:02X}"))
-                        .collect::<String>()
-                );
-                let result = async {
-                    let current = control(&runtime, "GET", &path, None).await?;
-                    if current["now"].as_str() == Some(node) {
-                        return Ok::<(), anyhow::Error>(());
-                    }
-                    ensure!(
-                        current["all"].as_array().is_some_and(|nodes| nodes
-                            .iter()
-                            .any(|value| value.as_str() == Some(node))),
-                        "saved node is not available yet"
-                    );
-                    control(&runtime, "PUT", &path, Some(json!({"name":node}))).await?;
-                    outbound::invalidate_selection();
-                    Ok(())
-                }
-                .await;
-                if result.is_err() {
-                    pending += 1;
-                }
-            }
-            if pending == 0 {
-                return;
-            }
-            if attempt == 14 {
-                let mut runtime = state.runtime.lock().await;
-                if runtime.generation == generation && runtime.phase == "running" {
-                    runtime.error=Some("Some saved node selections are unavailable. Review the proxy groups; saved choices were retained.".into());
-                }
-            } else {
-                tokio::time::sleep(Duration::from_secs(2)).await;
-            }
-        }
-    });
 }
 fn remote_providers(yaml: &str) -> Result<Vec<ipc::RemoteProvider>> {
     let config: Mapping = serde_yaml_ng::from_str(yaml)?;
@@ -1496,7 +1435,7 @@ async fn install(app: &tauri::AppHandle) -> Result<Value> {
     Ok(json!({"installed":true}))
 }
 fn snapshot(runtime: &Runtime) -> Value {
-    json!({"phase":runtime.phase,"generation":runtime.generation,"selectionEpoch":outbound::selection_epoch(),"error":runtime.error,"managed":runtime.managed,"tun":runtime.tun,"proxyGuardTripped":runtime.proxy_guard.tripped,"proxyGuardWaitingForNetwork":runtime.proxy_guard.inspection == proxy_guard::Inspection::NoNetwork,"proxyGuardInspectionUnavailable":runtime.proxy_guard.inspection == proxy_guard::Inspection::Unavailable,"recoveryRequired":runtime.recovery_required,"recoveryStatus":runtime.recovery_progress,"port":runtime.port,"active":runtime.active,"tunVerification":"pending","intelAcceptance":"not-passed","media":runtime.media.as_ref().map(|job|job.snapshot())})
+    json!({"phase":runtime.phase,"generation":runtime.generation,"selectionEpoch":outbound::selection_epoch(),"error":runtime.error,"selectionIssues":runtime.selection_restore.issues(),"managed":runtime.managed,"tun":runtime.tun,"proxyGuardTripped":runtime.proxy_guard.tripped,"proxyGuardWaitingForNetwork":runtime.proxy_guard.inspection == proxy_guard::Inspection::NoNetwork,"proxyGuardInspectionUnavailable":runtime.proxy_guard.inspection == proxy_guard::Inspection::Unavailable,"recoveryRequired":runtime.recovery_required,"recoveryStatus":runtime.recovery_progress,"port":runtime.port,"active":runtime.active,"tunVerification":"pending","intelAcceptance":"not-passed","media":runtime.media.as_ref().map(|job|job.snapshot())})
 }
 pub fn setup(app: &tauri::App) -> Result<()> {
     outbound::configure("unavailable", None);
@@ -1780,8 +1719,11 @@ pub async fn network_command(
 async fn controller_request(state: &NetworkState, args: Value) -> Result<Value> {
     let method = text(&args, "method")?;
     let path = text(&args, "path")?;
-    let selection = method == "PUT" && path.starts_with("/proxies/") && !path.contains('?');
-    let _write = if selection {
+    let manual_group = selection_restore::manual_group(method, path)?;
+    // Plain switches and unpins persist. Query-qualified dashboard operations
+    // supersede startup retries only for this run.
+    let selection = manual_group.is_some() && !path.contains('?');
+    let _write = if manual_group.is_some() {
         Some(state.write.lock().await)
     } else {
         None
@@ -1791,61 +1733,62 @@ async fn controller_request(state: &NetworkState, args: Value) -> Result<Value> 
     } else {
         None
     };
-    let runtime = state.runtime.lock().await;
+    let mut runtime = state.runtime.lock().await;
     ensure!(
         args.get("expectedGeneration")
             .and_then(Value::as_u64)
             .map_or(true, |generation| generation == runtime.generation),
         "Network core changed; reload before selecting a node"
     );
-    let previous = if selection {
-        control(&runtime, "GET", path, None)
-            .await?
-            .get("now")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
+    let rollback = if let (Some(catalog), Some(group)) = (&mut catalog, manual_group.as_deref()) {
+        let id = runtime.active.as_deref().context("active profile is missing")?;
+        let node = if method == "PUT" {
+            Some(args["body"]["name"].as_str().context("selected node is required")?)
+        } else {
+            None
+        };
+        if selection_restore::change_choice(catalog, id, group, node) {
+            let previous = control(&runtime, "GET", path, None).await?;
+            Some(selection_restore::rollback_request(&previous)?)
+        } else {
+            None
+        }
     } else {
         None
     };
     let response = control(&runtime, method, path, args.get("body").cloned()).await?;
-    if selection {
+    if let Some(group) = manual_group.as_deref() {
         outbound::invalidate_selection();
+        if !selection {
+            runtime.selection_restore.confirm(group);
+        }
+    } else if method == "GET" && path == "/proxies" {
+        if let Some(proxies) = response["proxies"].as_object() {
+            runtime.selection_restore.observe(proxies);
+        }
     }
     let active = runtime.active.clone();
     let generation = runtime.generation;
     drop(runtime);
-    if let Some(catalog) = &mut catalog {
-        let group = percent_encoding::percent_decode_str(path.trim_start_matches("/proxies/"))
-            .decode_utf8()?
-            .into_owned();
-        let node = args["body"]["name"]
-            .as_str()
-            .context("selected node is required")?;
-        let id = active.as_ref().context("active profile is missing")?;
-        catalog
-            .selections
-            .entry(id.clone())
-            .or_default()
-            .insert(group, node.into());
-        if let Err(error) = save_catalog(catalog) {
-            let mut runtime = state.runtime.lock().await;
-            if runtime.generation != generation || runtime.phase != "running" {
-                return Err(error);
+    if let (Some(catalog), Some(group)) = (catalog, manual_group) {
+        if let Some((undo, body)) = rollback {
+            if let Err(error) = save_catalog(&catalog) {
+                let mut runtime = state.runtime.lock().await;
+                if runtime.generation != generation || runtime.phase != "running" || runtime.active != active {
+                    return Err(error);
+                }
+                if control(&runtime, undo, path, body).await.is_err() {
+                    stop_inner(&mut runtime).await?;
+                }
+                bail!("Node selection could not be persisted; previous selection was restored or the core stopped: {error}");
             }
-            let restored = if let Some(previous) = previous {
-                control(&runtime, "PUT", path, Some(json!({"name":previous})))
-                    .await
-                    .is_ok()
-            } else {
-                false
-            };
-            if !restored {
-                stop_inner(&mut runtime).await?;
-            }
-            bail!("Node selection could not be persisted; previous selection was restored or the core stopped: {error}");
         }
-        if catalog.settings.close_connections_on_switch {
-            let runtime = state.runtime.lock().await;
+        // A committed manual choice wins even if restoration already queued a PUT.
+        let mut runtime = state.runtime.lock().await;
+        if runtime.generation == generation && runtime.active == active {
+            runtime.selection_restore.confirm(&group);
+        }
+        if method == "PUT" && catalog.settings.close_connections_on_switch {
             return Ok(finish_node_selection(&runtime, generation, response).await);
         }
     }

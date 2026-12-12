@@ -97,6 +97,32 @@ function mount(onResumeSetup?: () => void) {
     </QueryClientProvider>,
   );
 }
+it("refreshes the active node list when a background restore changes the epoch", async () => {
+  const client = new QueryClient();
+  const nodes = ["network", "proxies", 1];
+  const writeSnapshot = (selectionEpoch: number) =>
+    client.setQueryData(["network", "snapshot"], {
+      ...snapshot,
+      runtime: { ...snapshot.runtime, selectionEpoch, phase: "running" },
+    });
+  client.setQueryData(nodes, {});
+  client.setQueryData(["network", "proxies", 2], {});
+  writeSnapshot(1);
+  render(
+    <QueryClientProvider client={client}>
+      <NetworkRuntimeProvider active={false}>{null}</NetworkRuntimeProvider>
+    </QueryClientProvider>,
+  );
+  expect(client.getQueryState(nodes)?.isInvalidated).toBe(false);
+  writeSnapshot(2);
+  await waitFor(() =>
+    expect(client.getQueryState(nodes)?.isInvalidated).toBe(true),
+  );
+  expect(client.getQueryState(["network", "proxies", 2])?.isInvalidated).toBe(
+    false,
+  );
+});
+
 it("shares one snapshot and puts the only lifecycle control inside the secondary menu", async () => {
   const view = mount();
   const start = await screen.findByRole("button", { name: "启动网络" });
@@ -249,7 +275,9 @@ it("keeps resume setup in navigation and reachable when the sidebar is collapsed
   const menu = screen.getByTestId("secondary-navigation");
   fireEvent.click(within(menu).getByRole("button", { name: "继续接入" }));
   expect(resume).toHaveBeenCalledOnce();
-  fireEvent.click(within(menu).getByRole("button", { name: "nav.collapseSidebar" }));
+  fireEvent.click(
+    within(menu).getByRole("button", { name: "nav.collapseSidebar" }),
+  );
   fireEvent.click(within(menu).getByRole("button", { name: "继续接入" }));
   expect(resume).toHaveBeenCalledTimes(2);
 });

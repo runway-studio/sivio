@@ -47,6 +47,14 @@ import {
 } from "@/components/ui/select";
 import { AppPageHeader } from "@/components/shell/AppPageHeader";
 import { APP_DISPLAY_NAME, AppGlyph } from "@/components/shell/AppGlyph";
+import {
+  MODEL_CLIENT_IDS,
+  MODEL_CLIENTS,
+  ModelClientGlyph,
+  setModelClientVisible,
+  useVisibleModelClients,
+  type ModelClientId,
+} from "@/components/models/modelClients";
 import { ToolUpgradeConfirmDialog } from "@/components/settings/ToolUpgradeConfirmDialog";
 import { ToolInstallRow } from "@/components/settings/ToolInstallRow";
 import { ToolErrorMessage } from "@/components/settings/ToolErrorMessage";
@@ -108,7 +116,11 @@ function formatCheckedAt(timestamp: number, locale: string): string {
  * 「应用」页（v7）：每个应用一行 = 安装状态 / 版本 + 安装 / 升级 + 在侧栏显示的开关 + 「⋯」菜单（卸载）。
  * 隐藏一个应用只影响界面（侧栏、MCP / Skills 的列、提示词和会话的下拉），配置照常同步。
  */
-export function AppsPage() {
+export function AppsPage({
+  onSelectClient,
+}: {
+  onSelectClient?: (id: ModelClientId) => void;
+} = {}) {
   const { t, i18n } = useTranslation();
   const tools = useToolManagement();
   const { settings, updateSettings, autoSaveSettings } = useSettings();
@@ -392,6 +404,9 @@ export function AppsPage() {
               ),
             )}
           </div>
+          {onSelectClient && (
+            <ModelClientList onSelectClient={onSelectClient} />
+          )}
         </div>
       </div>
 
@@ -460,6 +475,63 @@ export function AppsPage() {
         onCancel={tools.handleCancelUpgrade}
       />
     </>
+  );
+}
+
+function ModelClientList({
+  onSelectClient,
+}: {
+  onSelectClient: (id: ModelClientId) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const zh = i18n.language.startsWith("zh");
+  const visible = useVisibleModelClients();
+  return (
+    <section className="mt-5" aria-labelledby="model-client-heading">
+      <header
+        className={cn(
+          APP_ROW_GRID,
+          "mx-px h-8 px-4 text-caption font-medium text-fg-2",
+        )}
+      >
+        <h2 id="model-client-heading" className="col-span-3">
+          {zh ? "模型连接" : "Model connections"}
+        </h2>
+        <span className="text-end">{t("appsPage.columnVisible")}</span>
+      </header>
+      <ul className="divide-y divide-border overflow-hidden rounded-panel border border-border bg-surface">
+        {MODEL_CLIENT_IDS.map((client) => {
+          const { name } = MODEL_CLIENTS[client];
+          return (
+            <li key={client} className={cn(APP_ROW_GRID, "px-4 py-3")}>
+              <div className="col-span-3 flex min-h-10 min-w-0 items-center gap-4">
+                <ModelClientGlyph client={client} size={20} />
+                <span className="flex-1 truncate text-strong text-fg-1">
+                  {name}
+                </span>
+                <Button
+                  variant="neutral"
+                  size="compact"
+                  aria-label={
+                    zh ? `管理 ${name} 的连接` : `Manage ${name} connections`
+                  }
+                  onClick={() => onSelectClient(client)}
+                >
+                  {zh ? "管理连接" : "Manage connections"}
+                </Button>
+              </div>
+              <Switch
+                className="justify-self-end"
+                size="sm"
+                checked={visible.includes(client)}
+                onCheckedChange={(show) => setModelClientVisible(client, show)}
+                aria-label={t("appsPage.showInSidebar", { name })}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

@@ -323,6 +323,51 @@ it("does not rebase an old draft onto an external settings edit after a conflict
   view.unmount();
 });
 
+it("groups saved selection issues only on Nodes and keeps real service errors visible", async () => {
+  snapshot.runtime = {
+    phase: "running",
+    generation: 7,
+    error: "网络服务需要重试",
+    selectionIssues: {
+      旧分组: "groupMissing",
+      Streaming: "nodeMissing",
+      自动: "automatic",
+      读取失败: "readFailed",
+      写入失败: "applyFailed",
+      稍后上线: "available",
+    },
+  };
+  const view = mount();
+  await screen.findByText("网络服务需要重试");
+  expect(screen.queryByText(/未恢复的节点选择/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "节点" }));
+  const summary = await screen.findByText("未恢复的节点选择 · 6");
+  expect(summary.closest("details")).not.toHaveAttribute("open");
+  expect(screen.getByRole("alert")).toHaveTextContent("网络服务需要重试");
+  fireEvent.click(summary);
+  expect(summary.closest("details")).toHaveAttribute("open");
+  expect(screen.getByText(/已保留原选择/)).toBeVisible();
+  expect(screen.getByText("旧分组")).toBeVisible();
+  expect(screen.getByText("当前配置中没有此分组")).toBeVisible();
+  expect(screen.getByText("原节点不在当前分组中")).toBeVisible();
+  expect(screen.getByText("此分组由内核自动分配节点")).toBeVisible();
+  expect(screen.getByText("暂时无法读取分组")).toBeVisible();
+  expect(screen.getByText("未能应用原选择，请手动重试")).toBeVisible();
+  expect(screen.getByText("原节点已可用，可手动选择")).toBeVisible();
+  expect(screen.getByLabelText("搜索节点")).toBeEnabled();
+  await act(async () => {
+    await i18n.changeLanguage("en");
+  });
+  expect(screen.getByText("Node selections not restored · 6")).toBeVisible();
+  expect(screen.getByText("旧分组")).toBeVisible();
+  expect(screen.getByText("Saved node missing from this group")).toBeVisible();
+  snapshot.runtime.selectionIssues = {};
+  await act(async () => emitTauriEvent("network-runtime-changed", null));
+  await waitFor(() => expect(summary).not.toBeInTheDocument());
+  expect(screen.getByRole("alert")).toHaveTextContent("网络服务需要重试");
+  view.unmount();
+});
+
 it("refreshes a failed lease while background interval sampling is paused", async () => {
   snapshot.runtime = {
     phase: "running",
@@ -725,17 +770,28 @@ it("asks to reopen a replaced or deleted running app instead of reinstalling its
   snapshot.appRestartRequired = true;
   snapshot.catalog.settings.systemProxy = true;
   snapshot.runtime.phase = "failed";
-  snapshot.runtime.error = "helper stop failed: caller signature is not trusted";
+  snapshot.runtime.error =
+    "helper stop failed: caller signature is not trusted";
   const view = mount();
-  expect(await screen.findByText(
-    "Sivio 运行期间 App 文件已被替换或删除，请完全退出后从应用程序目录打开完整的 App，再启用网络。",
-  )).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "安装 / 修复服务" })).not.toBeInTheDocument();
+  expect(
+    await screen.findByText(
+      "Sivio 运行期间 App 文件已被替换或删除，请完全退出后从应用程序目录打开完整的 App，再启用网络。",
+    ),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "安装 / 修复服务" }),
+  ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "设置" }));
   await screen.findByText(/需要重新打开 App/);
-  expect(screen.queryByRole("button", { name: "安装 / 修复服务" })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "安装 / 修复服务" }),
+  ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "卸载服务" })).toBeDisabled();
-  expect(vi.mocked(invoke).mock.calls.some(([, args]: any) => args.action === "helper.install")).toBe(false);
+  expect(
+    vi
+      .mocked(invoke)
+      .mock.calls.some(([, args]: any) => args.action === "helper.install"),
+  ).toBe(false);
   view.unmount();
 });
 
@@ -744,11 +800,19 @@ it("still offers registration when an intact app is not trusted", async () => {
   snapshot.helperAuthorized = false;
   snapshot.appRestartRequired = false;
   snapshot.catalog.settings.systemProxy = true;
-  snapshot.runtime.error = "helper stop failed: caller signature is not trusted";
+  snapshot.runtime.error =
+    "helper stop failed: caller signature is not trusted";
   const view = mount();
-  expect(await screen.findByRole("button", { name: "安装 / 修复服务" })).toBeEnabled();
+  expect(
+    await screen.findByRole("button", { name: "安装 / 修复服务" }),
+  ).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "安装 / 修复服务" }));
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith("network_command", { action: "helper.install", args: {} }));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("network_command", {
+      action: "helper.install",
+      args: {},
+    }),
+  );
   view.unmount();
 });
 

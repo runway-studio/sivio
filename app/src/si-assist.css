@@ -102,14 +102,12 @@ body {
   color: var(--text-1);
 }
 .sivio-domain-rail {
-  border-inline-end: 1px solid var(--shell-border);
+  box-shadow: inset -1px 0 var(--shell-border);
 }
-.sivio-domain-rail button {
-  border-radius: 12px;
+.sivio-domain-icon {
   color: var(--action-text);
 }
-.sivio-domain-rail button[aria-current] {
-  border-color: transparent;
+.sivio-domain-rail button[aria-current] .sivio-domain-icon {
   color: var(--action-fg);
   background-color: var(--action-bg);
   box-shadow:
@@ -118,7 +116,7 @@ body {
 }
 .sivio-directory {
   background: transparent;
-  border-color: var(--shell-border);
+  border-inline-end-color: transparent;
 }
 .sivio-directory button.rounded-control {
   min-height: 31px;
@@ -130,7 +128,7 @@ body {
 }
 .sivio-directory button.rounded-control:hover,
 .sivio-directory-toggle:hover,
-.sivio-domain-rail button:not([aria-current]):hover {
+.sivio-domain-rail button:not([aria-current]):hover .sivio-domain-icon {
   background: var(--shell-hover);
 }
 .sivio-directory button[aria-current],
@@ -146,6 +144,25 @@ body {
 }
 .sivio-directory .sivio-directory-icon svg {
   stroke-width: 1.8;
+}
+
+/* Clip the toolbar, page and in-pane editors together. Pages retain their own
+   scroll containers and the title bar stays outside this surface. */
+.sivio-content {
+  --content-inset: 10px;
+  margin-inline-end: var(--content-inset);
+  margin-block-end: var(--content-inset);
+  border: 1px solid var(--shell-border);
+  border-radius: 18px;
+  background-clip: padding-box;
+  box-shadow: var(--panel-shadow);
+  outline-offset: -2px;
+}
+@media (max-width: 1040px), (max-height: 760px) {
+  .sivio-content {
+    --content-inset: 6px;
+    border-radius: 15px;
+  }
 }
 
 .sivio-page-toolbar {
@@ -197,6 +214,7 @@ html[data-window-active="false"] .sivio-directory {
 }
 @media (prefers-reduced-motion: reduce) {
   .sivio-shell button,
+  .sivio-domain-icon,
   .sivio-shell .animate-spin {
     transition: none;
     animation: none;

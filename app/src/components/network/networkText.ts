@@ -4,7 +4,8 @@ export const APP_RESTART_MESSAGE =
   "Sivio 运行期间 App 文件已被替换或删除，请完全退出后从应用程序目录打开完整的 App，再启用网络。";
 
 const english: Record<string, string> = {
-  "节点已切换，但关闭旧连接失败，可在连接页重试。": "The node switched, but closing existing connections failed. Retry in Connections.",
+  "节点已切换，但关闭旧连接失败，可在连接页重试。":
+    "The node switched, but closing existing connections failed. Retry in Connections.",
   [APP_RESTART_MESSAGE]:
     "The app files were replaced or deleted while Sivio was running. Quit Sivio completely, open an intact copy from Applications, then enable networking again.",
   " · 需要重新打开 App": " · Reopen the app required",
@@ -24,6 +25,16 @@ const english: Record<string, string> = {
     "The core assigns nodes for this group automatically",
   "超时/错误": "Timeout/error",
   没有匹配的代理分组: "No matching proxy groups",
+  未恢复的节点选择: "Node selections not restored",
+  "已保留原选择。你可以在下方重新选择节点，或等订阅更新后再查看。":
+    "Your choices are saved. Select a node below or check again after the subscription updates.",
+  当前配置中没有此分组: "Group missing from the current configuration",
+  原节点不在当前分组中: "Saved node missing from this group",
+  暂时无法读取分组: "Could not load the group",
+  "未能应用原选择，请手动重试":
+    "Could not apply your choice. Try selecting it again.",
+  "原节点已可用，可手动选择":
+    "The saved node is available again. Select it to reconnect.",
   "测速地址必须是无凭据的 HTTP(S) URL":
     "Use an HTTP(S) probe URL without credentials",
   "分组过大，请分批测速": "Group too large; test smaller batches",

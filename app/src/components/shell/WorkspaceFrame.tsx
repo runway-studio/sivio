@@ -43,7 +43,7 @@ export function WorkspaceFrame({
             ref={contentRef}
             id="content-area"
             tabIndex={-1}
-            className="relative isolate flex min-w-0 flex-1 flex-col overflow-hidden bg-app"
+            className="sivio-content relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-app"
           >
             {children}
           </main>
